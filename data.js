@@ -69,6 +69,26 @@ function anchor(word){
   if(best && best.key.length === 1 && !/[雨水火光風海山花樹茶書音夢星月雪貓狗魚鳥車船橋畫錢家藥衣糖酒]/.test(best.key)) best = null;
   return best;
 }
+// 自己寫的方向 → 詞庫看得懂的特質：常見說法對照＋直接寫到特質＋寫到詞庫裡的詞；都沒有回 null（畫面要請玩家換說法，不可假裝看懂）
+var ALIAS = [
+  [/環保|永續|減碳|綠能|回收|淨零|ESG/i, '節省,修復,種植,樹'], [/健康|養生|保健|醫療|運動|健身|長照|照護/, '健康,身體,療癒'], [/舒壓|紓壓|放鬆|心靈|身心|冥想/, '療癒,安靜,緩慢'],
+  [/親子|兒童|小孩|孩子|幼兒/, '童年,遊戲,家'], [/家庭|居家|家人|親情/, '家,陪伴'], [/長輩|樂齡|銀髮|高齡|懷舊|復古/, '回憶,老舊,陪伴'], [/寵物|毛孩/, '動物,陪伴'],
+  [/商業|賺錢|銷售|行銷|理財|投資|省錢|創業|電商/, '金錢,交換,信任,工作'], [/職場|上班|辦公|效率/, '工作,合作,時間'], [/教育|教學|課程|培訓|校園|知識/, '學習,成長,書寫'],
+  [/美食|餐飲|料理|烹飪|小吃|甜點|烘焙|吃/, '食物,香氣,甜'], [/飲品|咖啡|茶|酒/, '飲料,香氣'], [/旅遊|觀光|出國|露營|戶外|登山/, '旅行,冒險,山'], [/海洋|海邊|海底|水域/, '海,水'],
+  [/藝術|美學|設計|美感|繪畫/, '色彩,圖案,想像'], [/工藝|手工|DIY/i, '手作,編織,修復'], [/時尚|穿搭|流行|美妝/, '服裝,色彩'], [/音樂|歌|聲音/, '音樂,聲音'], [/戲劇|電影|影視|舞台|娛樂/, '表演,故事'], [/文學|閱讀|寫作|小說/, '故事,書寫,想像'],
+  [/愛情|浪漫|婚禮|約會/, '溫柔,承諾,祝福'], [/友情|社群|社區|團隊|人際/, '分享,合作,連結'], [/感恩|送禮|禮物/, '祝福,分享,驚喜'], [/慶典|過年|節日|派對/, '節慶,熱鬧'], [/科技|數位|AI|智慧|程式|網路/i, '自動,資料,訊號'],
+  [/太空|宇宙|星/, '遠方,黑夜,飛行'], [/安全|防災|資安/, '保護,預測,信任'], [/恐怖|懸疑|推理|神秘/, '秘密,黑夜,隱藏'], [/勵志|挑戰|競爭/, '勇氣,夢想,比賽'], [/極簡|簡單|收納/, '清潔,輕盈,節省'], [/農業|園藝|田園|植物/, '種植,樹,花'], [/幽默|搞笑|好玩|有趣/, '遊戲,驚喜'], [/創新|未來/, '未來,想像,改變']
+];
+var FOCUS = {};
+function focus(text){
+  var s = norm(text); if(!s) return null; if(FOCUS[s] !== undefined) return FOCUS[s];
+  var t = [], c = ''; function add(x){ if(BYTAG[x] && t.indexOf(x) < 0) t.push(x); }
+  Object.keys(BYTAG).forEach(function(k){ if(k.length > 1 ? s.indexOf(k) >= 0 : s === k) add(k); });
+  ALIAS.forEach(function(a){ if(a[0].test(s)) a[1].split(',').forEach(add); });
+  DIRS.forEach(function(d){ if(CATS[d.id] && s === norm(d.name)) c = d.id; });
+  if(!t.length && !c){ var h = anchor(text); if(h && (h.how !== 'part' || h.key.length > 1)) h.e.t.forEach(add); }
+  return FOCUS[s] = t.length || c ? {tags:t.slice(0, 6), cat:c} : null;
+}
 function needCat(g){ return g.src === 'lex' && !g.steps.length && !g.cat && !anchor(g.start); }
 
 // 兩詞之間的理由：只說標籤裡真的有的關係
@@ -114,6 +134,10 @@ function nextWord(g){
         pick(one, function(x){ return near(x) + (x.t.some(function(t){ return OPP[t]; }) ? 3 : 0); });
   } else if(dir === 'wild'){
     e = pick(two(), function(x){ return x.c !== P.c ? 1.5 : 0; });
+  } else if(dir === 'custom' && focus(d.text)){
+    // 先挑帶有方向特質的鄰居，沒有就借道一個詞過去，再沒有就先往相鄰的特質靠近
+    var F = focus(d.text), hit = function(x){ return x.t.filter(function(t){ return F.tags.indexOf(t) >= 0; }).length + (x.c === F.cat ? 1 : 0); }, next = function(x){ return x.t.filter(function(t){ return F.tags.some(function(f){ return ADJ[t] && ADJ[t][f]; }); }).length; };
+    e = pick(one.filter(hit), function(x){ return near(x) + hit(x); }) || pick(two().filter(hit), hit) || pick(one.filter(next), function(x){ return near(x) + next(x) * .5; });
   } else if(CATS[dir]){
     e = pick(one.filter(function(x){ return x.c === dir; }), near) || pick(two().filter(function(x){ return x.c === dir; }), function(){ return 0; });
   }
@@ -222,6 +246,6 @@ function toMarkdown(g, keys, idea){
   return m + '\n> 聯想結果是發想素材，不是事實或建議。\n';
 }
 
-var API = {CATS:CATS, DIRS:DIRS, LEX:LEX, LIST:LIST, BYTAG:BYTAG, MIN:MIN, MAX:MAX, KEYS:KEYS, BATCH:BATCH, cleanWord:cleanWord, normRounds:normRounds, normEvery:normEvery, newGame:newGame, segOf:segOf, segRange:segRange, segCount:segCount, done:done, needDir:needDir, setDir:setDir, curDir:curDir, leftInSeg:leftInSeg, rewind:rewind, anchor:anchor, needCat:needCat, explain:explain, nextWord:nextWord, step:step, walkSegment:walkSegment, keySpan:keySpan, pickKeywords:pickKeywords, swapKey:swapKey, buildIdea:buildIdea, chainPrompt:chainPrompt, ideaPrompt:ideaPrompt, cleanChain:cleanChain, cleanIdea:cleanIdea, sanitize:sanitize, encodeShare:encodeShare, decodeShare:decodeShare, toMarkdown:toMarkdown};
+var API = {CATS:CATS, DIRS:DIRS, LEX:LEX, LIST:LIST, BYTAG:BYTAG, MIN:MIN, MAX:MAX, KEYS:KEYS, BATCH:BATCH, cleanWord:cleanWord, normRounds:normRounds, normEvery:normEvery, newGame:newGame, segOf:segOf, segRange:segRange, segCount:segCount, done:done, needDir:needDir, setDir:setDir, curDir:curDir, leftInSeg:leftInSeg, rewind:rewind, anchor:anchor, focus:focus, needCat:needCat, explain:explain, nextWord:nextWord, step:step, walkSegment:walkSegment, keySpan:keySpan, pickKeywords:pickKeywords, swapKey:swapKey, buildIdea:buildIdea, chainPrompt:chainPrompt, ideaPrompt:ideaPrompt, cleanChain:cleanChain, cleanIdea:cleanIdea, sanitize:sanitize, encodeShare:encodeShare, decodeShare:decodeShare, toMarkdown:toMarkdown};
 if(typeof module !== 'undefined' && module.exports) module.exports = API; else root.SSA = API;
 })(this);

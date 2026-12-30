@@ -53,6 +53,14 @@ eq('替換同段', M.swapKey([1, 12, 23, 34, 45], 15, 50), [1, 15, 23, 34, 45]);
 { const g = run({start:'手沖咖啡', seed:3}, D); g.keys = M.pickKeywords(g); const h = M.decodeShare(M.encodeShare(g)); eq('分享還原', [h.steps, h.dirs, h.keys, h.start], [g.steps, g.dirs, g.keys, g.start]); console.log('分享網址長度', M.encodeShare(g).length);
   ok('壞連結', M.decodeShare('abc') === null && M.decodeShare('') === null); ok('Markdown', M.toMarkdown(g, g.keys, M.buildIdea(g, g.keys)).split('**方向：').length === 6);
   eq('存檔清理 keys 越界', M.sanitize({...g, keys:[0, 0, 0, 0, 999]}).keys, undefined); }
+// 自己填的方向（詞庫）
+for(const t of ['環保', '親子', '海洋保育', '美食', '健康', '商業', '旅行', '雨傘', '推理', '愛情']){ const F = M.focus(t); ok('看得懂 ' + t, F && F.tags.length); let a = 0, b = 0;
+  for(let s = 0; s < 12; s++){ const st = ['咖啡', '老街', '機器人'][s % 3], hit = g => g.steps.slice(1).filter(x => M.LEX[x.w].t.some(y => F.tags.includes(y))).length;
+    const go = id => { const g = M.newGame({start:st, rounds:30, every:0, seed:s}); M.setDir(g, id, t); M.walkSegment(g); return g; }, g = go('custom'), h = go('wild');
+    ok('自填走滿 ' + t, g.steps.length === 30 && uniq(g) && g.steps.every(x => x.why && !/換個角度/.test(x.why)), g.steps.map(x => x.w).join()); a += hit(g); b += hit(h); if(!s && process.argv.includes('--show')) console.log(t, F.tags.join('、'), '｜', g.steps.map(x => x.w).join('→')); }
+  ok('自填真的有往方向走 ' + t, a / (12 * 29) > .5 && a > b * 1.5, (a / 348).toFixed(2) + ' 對照 ' + (b / 348).toFixed(2)); }
+ok('看不懂就說看不懂', ['xyz', 'qwerty', '', '＊＊'].every(t => M.focus(t) === null)); eq('分類名稱', M.focus('科技未來').cat, 'T');
+{ const g = M.newGame({start:'咖啡', rounds:20, every:0, seed:5}); M.setDir(g, 'custom', '環保'); M.walkSegment(g); const h = M.decodeShare(M.encodeShare(g)); eq('自填方向分享還原', [h.dirs, h.steps], [g.dirs, g.steps]); }
 if(process.argv.includes('--show')) ['咖啡', '手沖咖啡', '創業', '貓', '長照', '圖書館', '機器人', '雨傘', '區塊鏈', '老街'].forEach((s, i) => { const g = run({start:s, seed:i, cat:'P', rounds:50}, [M.DIRS[i % 8].id, M.DIRS[(i + 3) % 8].id, 'wild', 'opp', 'T']); console.log('\n' + s + ' | ' + g.steps.map(x => x.w + '（' + x.why + '）').join(' → ') + '\n★ ' + M.pickKeywords(g).map(k => g.steps[k].w).join('、')); });
 for(const [a, b] of await Promise.all(jobs)){ n += a; bad += b; }
 console.log((bad ? '✗ ' : '✓ ') + (n - bad) + '/' + n + ' 通過'); process.exit(bad ? 1 : 0);

@@ -21,11 +21,12 @@ if(!TABS.some(function(t){ return t[0] === V.tab; })) V.tab = 'main';
 
 /* ---------- 資料 ---------- */
 var SRC = {lex:'內建詞庫', ai:'AI 聯想', paste:'複製貼上'}, SPEED = {slow:1500, mid:700, fast:180}, EXAMPLES = ['咖啡', '雨傘', '老街', '長照', '機器人'];
-function defaults(){ return {form:{start:'', rounds:50, every:10, src:'lex', dir:''}, speed:'mid', game:null, log:[]}; }
+function defaults(){ return {form:{start:'', rounds:50, every:10, src:'lex', dir:'', dirText:''}, speed:'mid', game:null, log:[]}; }
 function dirOf(id){ return D.DIRS.filter(function(d){ return d.id === id; })[0]; }
 function clean(s){
   var d = defaults(); if(!s || typeof s !== 'object') return d;
-  var f = s.form || {}; d.form = {start:D.cleanWord(f.start), rounds:D.normRounds(f.rounds), every:D.normEvery(f.every), src:SRC[f.src] ? f.src : 'lex', dir:dirOf(f.dir) ? f.dir : ''};
+  var f = s.form || {}; d.form = {start:D.cleanWord(f.start), rounds:D.normRounds(f.rounds), every:D.normEvery(f.every), src:SRC[f.src] ? f.src : 'lex', dir:dirOf(f.dir) ? f.dir : '', dirText:D.cleanWord(f.dirText)};
+  if(f.dir === 'custom' && d.form.dirText) d.form.dir = 'custom';
   if(SPEED[s.speed]) d.speed = s.speed;
   d.game = s.game ? D.sanitize(s.game) : null;
   d.log = (Array.isArray(s.log) ? s.log : []).map(D.sanitize).filter(function(g){ return g && D.done(g); }).slice(0, 10);
@@ -77,16 +78,24 @@ function setupHTML(){
       '<label>自訂 <input class="num-in" id="rounds" type="number" inputmode="numeric" min="10" max="100" value="' + f.rounds + '"> 輪（10～100）</label></div></div>' +
     '<div class="setg"><b>發展方向</b>' + chips('mode', [['once', '一次：定一個方向走到底'], ['multi', '多次：中途可以轉向']], multi ? 'multi' : 'once') +
       (multi ? chips('every', [[5, '每 5 輪選一次'], [10, '每 10 輪選一次'], [20, '每 20 輪選一次']], f.every) : '') +
-      '<p style="margin:.7rem 0 0"><b>' + (multi ? '第一段' : '全程') + '往哪個方向走？</b><span class="small">（可以現在選，也可以出發後再選）</span></p>' + dirTiles('data-set="dir" data-v', f.dir) + '<p class="small" id="pickN" style="margin-top:.5rem"></p></div>' +
+      '<p style="margin:.7rem 0 0"><b>' + (multi ? '第一段' : '全程') + '往哪個方向走？</b><span class="small">（可以現在選，也可以出發後再選）</span></p>' + dirTiles('data-set="dir" data-v', f.dir) +
+      '<div class="inl"><input id="fdir" maxlength="20" autocomplete="off" placeholder="✏ 或自己填一個方向，例如：環保" aria-label="自己填方向" value="' + esc(f.dirText) + '"></div><p class="small" id="pickN" style="margin-top:.5rem"></p></div>' +
     '<div class="setg"><b>誰來聯想</b>' + chips('src', [['lex', '內建詞庫（免金鑰）'], ['ai', 'AI 聯想（用自己的金鑰）'], ['paste', '複製提示詞，貼回 AI 的回答']], f.src) +
       '<p class="small">' + {lex:'內建 ' + D.LIST.length + ' 個詞，每一步都說得出理由。你的起點不在詞庫裡時，會先找最接近的詞接上。', ai:TOOL_AI.ready() ? '目前使用 ' + esc(TOOL_AI.status()) + '，任何起點都能接。' : '還沒有設定金鑰，請先到 ⚙ 常用設定 →「🤖 AI 設定」填入。', paste:'每次最多 10 輪，要來回貼幾次；不需要金鑰。'}[f.src] + '</p></div>' +
     '<div class="btns"><button class="btn" data-act="go">出發</button></div></div>';
 }
 function dirTiles(attr, on){ return '<div class="dirs">' + D.DIRS.map(function(d){ return '<button ' + attr + '="' + d.id + '"' + (on == null ? '' : ' aria-pressed="' + (d.id === on) + '"') + '>' + d.icon + ' ' + d.name + '<small>' + d.hint + '</small></button>'; }).join('') + '</div>'; }
 function drawPickN(){
-  var e = $('pickN'), f = S.form, d = dirOf(f.dir), n = picks() - 1; if(!e) return;
-  e.textContent = !d ? '走完 ' + D.normRounds(f.rounds) + ' 輪，會請你選 ' + picks() + ' 次方向。' : n ? '先往「' + d.name + '」走，之後還會請你選 ' + n + ' 次方向。再按一次可以取消。' : '全程往「' + d.name + '」走，中途不再問。再按一次可以取消。';
+  var e = $('pickN'), f = S.form, own = f.dir === 'custom', d = own ? {name:f.dirText} : dirOf(f.dir), n = picks() - 1; if(!e) return;
+  $('fdir').classList.toggle('on', own); e.classList.toggle('err', own && !knows(f.src, f.dirText));
+  if(own && !knows(f.src, f.dirText)){ e.textContent = NOIDEA(f.dirText); return; }
+  e.textContent = !d ? '走完 ' + D.normRounds(f.rounds) + ' 輪，會請你選 ' + picks() + ' 次方向。' : n ? '先往「' + d.name + '」走，之後還會請你選 ' + n + ' 次方向。' : '全程往「' + d.name + '」走，中途不再問。';
+  e.textContent += !d ? '' : own ? focusText(f.src, f.dirText) : '再按一次可以取消。';
 }
+// 自己填的方向：AI 直接看文字；詞庫要先對得上特質
+function knows(src, t){ return src !== 'lex' || !!D.focus(t); }
+function NOIDEA(t){ return '內建詞庫看不懂「' + t + '」這個方向。請換個常見的說法（例如環保、親子、美食、旅行），或改用 AI 聯想。'; }
+function focusText(src, t){ var F = src === 'lex' && D.focus(t); return F && F.tags.length ? '會多找帶有「' + F.tags.join('、') + '」的詞。' : ''; }
 
 /* ---------- 過河 ---------- */
 function playHTML(){
@@ -150,14 +159,14 @@ function drawDock(){
   var sg = D.segOf(Math.min(n + (fin ? 0 : 1), g.rounds), g.every), dir = g.dirs[sg];
   h += '<div class="now" aria-live="' + (walking ? 'off' : 'polite') + '">' + (st ? esc(i ? g.steps[i - 1].w : g.start) + ' → <b>' + esc(st.w) + '</b><div class="small">' + esc(st.why || '（沒有附理由）') + '</div>' : '從 <b>' + esc(g.start) + '</b> 出發') + '</div>' +
     '<div class="prog"><i style="width:' + n / g.rounds * 100 + '%"></i></div><div class="small">第 ' + n + '／' + g.rounds + ' 輪・' + SRC[g.src] + (msg ? '・' + esc(msg) : '') + '</div>' +
-    (dir && n ? '<div class="dirnow">方向：<b>' + esc((dirOf(dir.id) || {icon:'✏'}).icon + ' ' + dir.text) + '</b><button class="chip" data-post="' + sg + '">↩ 改方向</button>' + (!fin && g.every && D.segRange(g, sg)[1] < g.rounds ? '<span class="small">第 ' + (D.segRange(g, sg)[1] + 1) + ' 輪再請你選</span>' : '') + '</div>' : '');
+    (dir && n ? '<div class="dirnow">方向：<b>' + esc((dirOf(dir.id) || {icon:'✏'}).icon + ' ' + dir.text) + '</b>' + (dir.id === 'custom' && focusText(g.src, dir.text) ? '<span class="small">' + esc(focusText(g.src, dir.text)) + '</span>' : '') + '<button class="chip" data-post="' + sg + '">↩ 改方向</button>' + (!fin && g.every && D.segRange(g, sg)[1] < g.rounds ? '<span class="small">第 ' + (D.segRange(g, sg)[1] + 1) + ' 輪再請你選</span>' : '') + '</div>' : '');
   if(errText) h += '<p class="err">' + esc(errText) + '</p><div class="btns"><button class="btn" data-act="walk">再試一次</button><button class="btn alt" data-act="useLex">改用內建詞庫走</button><button class="btn alt" data-act="settings">⚙ AI 設定</button><button class="btn alt" data-act="quit">重新開始</button></div>';
   else if(fin) h += '<div class="btns"><button class="btn" data-act="toEnd">看關鍵字組</button>' + (g.rounds < D.MAX ? '<button class="btn alt" data-act="more">再走 ' + Math.min(10, D.MAX - g.rounds) + ' 輪</button>' : '') + '<button class="btn alt" data-act="quit">換個起點</button></div><p class="small">點河上的石頭，可以換掉同一段的關鍵字。</p>';
   else if(D.needCat(g)) h += '<p><b>詞庫裡找不到和「' + esc(g.start) + '」相近的詞。</b>它比較像哪一類？</p><div class="dirs">' + Object.keys(D.CATS).map(function(c){ return '<button data-cat="' + c + '">' + D.CATS[c] + '</button>'; }).join('') + '</div><div class="btns"><button class="btn alt" data-act="quit">換個起點</button></div>';
   else if(D.needDir(g)){
     var r = D.segRange(g, D.segOf(n + 1, g.every));
     h += '<p style="margin:.4rem 0 0"><b>接下來往哪個方向走？</b>（第 ' + (n + 1) + '～' + r[1] + ' 輪）</p>' + dirTiles('data-dir') +
-      (g.src === 'lex' ? '' : '<div class="inl"><input id="cdir" maxlength="20" placeholder="或自己寫方向，例如：海洋保育" aria-label="自訂方向"><button class="btn" data-act="cdir">往這走</button></div>') + '<div class="btns"><button class="btn alt" data-act="quit">換個起點</button></div>';
+      '<div class="inl"><input id="cdir" maxlength="20" autocomplete="off" placeholder="✏ 或自己填" aria-label="自己填方向"><button class="btn" data-act="cdir">往這走</button></div>' + '<div class="btns"><button class="btn alt" data-act="quit">換個起點</button></div>';
   } else if(g.src === 'paste'){
     h += '<p style="margin:.4rem 0 0">1. 複製提示詞貼到你常用的 AI　2. 把回答整段貼回來</p><div class="btns" style="margin-top:.4rem"><button class="btn" data-act="copyChain">📋 複製提示詞</button></div><textarea id="pasteBox" aria-label="AI 的回答" placeholder="貼上 AI 的回答"></textarea><div class="btns"><button class="btn" data-act="pasteChain">接上去</button><button class="btn alt" data-act="useLex">改用內建詞庫走</button><button class="btn alt" data-act="quit">換個起點</button></div>';
   } else h += '<div class="btns"><button class="btn" data-act="' + (walking ? 'pause' : 'walk') + '">' + (walking ? '⏸ 暫停' : '▶ 繼續走') + '</button><button class="btn alt" data-act="skip">⏭ 走到' + (D.segRange(g, D.segOf(n + 1, g.every))[1] >= g.rounds ? '對岸' : '下個路口') + '</button>' +
@@ -292,7 +301,8 @@ var ACT = {
     var f = S.form; f.start = D.cleanWord($('start').value); f.rounds = D.normRounds($('rounds').value); save();
     if(!f.start){ toast('請先輸入一個關鍵字'); $('start').focus(); return; }
     if(f.src === 'ai' && !TOOL_AI.ready()){ toast('還沒有設定 AI 金鑰，請先到 ⚙ 填入，或改用內建詞庫'); return; }
-    stopWalk(); sel = -1; S.game = D.newGame({start:f.start, rounds:f.rounds, every:f.every, src:f.src, seed:Math.random().toString(36).slice(2, 8)}); if(f.dir) D.setDir(S.game, f.dir); save(); drawMain(); startWalk();
+    if(f.dir === 'custom' && !knows(f.src, f.dirText)){ toast(NOIDEA(f.dirText)); $('fdir').focus(); return; }
+    stopWalk(); sel = -1; S.game = D.newGame({start:f.start, rounds:f.rounds, every:f.every, src:f.src, seed:Math.random().toString(36).slice(2, 8)}); if(f.dir) D.setDir(S.game, f.dir, f.dirText); save(); drawMain(); startWalk();
   },
   walk:startWalk,
   pause:function(){ walking = false; setLive(''); clearTimeout(timer); msg = ''; drawRiver(); drawDock(); },
@@ -302,7 +312,7 @@ var ACT = {
     if(queue.length){ g.steps = g.steps.concat(queue); queue = []; }
     sel = -1; redraw(); tick();
   },
-  useLex:function(){ stopWalk(); S.game.src = 'lex'; save(); redraw(); startWalk(); },
+  useLex:function(){ var c = D.curDir(S.game); if(c && c.id === 'custom' && !D.focus(c.text)) toast('內建詞庫看不懂「' + c.text + '」，這一段先照一般聯想走'); stopWalk(); S.game.src = 'lex'; save(); redraw(); startWalk(); },
   quit:function(){
     if(S.game && S.game.steps.length > 1 && !D.done(S.game)) openModal('<h2>放棄這條路？</h2><p>還沒走完，目前的進度不會留在「走過的路」。</p><div class="vstack"><button class="btn" data-act="quitYes">放棄，換個起點</button><button class="btn alt" data-act="close">繼續走</button></div>');
     else ACT.quitYes();
@@ -315,14 +325,14 @@ var ACT = {
   clear:function(){
     if(V.view){ leave(); drawMain(); drawPickN(); toast('已關閉分享內容'); return; }
     if(S.game && S.game.steps.length){ ACT.pause(); openModal('<h2>清除目前的內容？</h2><p>會清掉起點「' + esc(S.game.start) + '」和這條路，無法復原。' + (D.done(S.game) ? '這次走完的結果仍留在「走過的路」。' : '這條路還沒走完，不會留下紀錄。') + '</p><div class="vstack"><button class="btn red" data-act="clearYes">清除</button><button class="btn alt" data-act="close">取消</button></div>'); return; }
-    if(!S.game && !S.form.start){ toast('目前沒有要清除的內容'); return; }
+    if(!S.game && !S.form.start && !S.form.dirText){ toast('目前沒有要清除的內容'); return; }
     ACT.clearYes();
   },
-  clearYes:function(){ S.form.start = ''; showTab('main'); ACT.quitYes(); toast('已清除，可以輸入新的關鍵字'); },
+  clearYes:function(){ S.form.start = ''; S.form.dirText = ''; if(S.form.dir === 'custom') S.form.dir = ''; showTab('main'); ACT.quitYes(); toast('已清除，可以輸入新的關鍵字'); },
   clearLog:function(){ openModal('<h2>清除全部紀錄？</h2><p>「走過的路」的 ' + S.log.length + ' 筆紀錄都會刪掉，無法復原。</p><div class="vstack"><button class="btn red" data-act="clearLogYes">清除全部紀錄</button><button class="btn alt" data-act="close">取消</button></div>'); },
   clearLogYes:function(){ S.log = []; save(); closeModal(); drawLog(); toast('已清除紀錄'); },
   toEnd:function(){ $('end').scrollIntoView({block:'start', behavior:'smooth'}); },
-  cdir:function(){ if(!D.setDir(S.game, 'custom', $('cdir').value)){ toast('請寫下方向'); return; } save(); redraw(); startWalk(); },
+  cdir:function(){ var t = D.cleanWord($('cdir').value); if(t && !knows(S.game.src, t)){ toast(NOIDEA(t)); return; } if(!D.setDir(S.game, 'custom', $('cdir').value)){ toast('請寫下方向'); return; } save(); redraw(); startWalk(); },
   copyChain:function(){ copyText(D.chainPrompt(S.game, Math.min(D.BATCH, D.leftInSeg(S.game))), '已複製提示詞，貼到你常用的 AI'); },
   pasteChain:function(){
     var g = S.game, a = D.cleanChain($('pasteBox').value, g, Math.min(D.BATCH, D.leftInSeg(g)), 'paste');
@@ -370,7 +380,7 @@ function pickClick(ds){
   var g = S.game, f = S.form;
   if(ds.ex){ f.start = ds.ex; $('start').value = ds.ex; save(); return true; }
   if(ds.set){
-    if(ds.set === 'mode') f.every = ds.v === 'once' ? 0 : (f.every || 10); else if(ds.set === 'src') f.src = ds.v; else if(ds.set === 'dir') f.dir = f.dir === ds.v ? '' : ds.v; else f[ds.set] = Number(ds.v);
+    if(ds.set === 'mode') f.every = ds.v === 'once' ? 0 : (f.every || 10); else if(ds.set === 'src') f.src = ds.v; else if(ds.set === 'dir') { f.dir = f.dir === ds.v ? '' : ds.v; f.dirText = ''; } else f[ds.set] = Number(ds.v);
     save(); drawMain(); drawPickN(); var b = document.querySelector('[data-set="' + ds.set + '"][data-v="' + ds.v + '"]'); if(b) b.focus(); return true;
   }
   if(ds.cat){ g.cat = ds.cat; save(); startWalk(); return true; }
@@ -390,6 +400,7 @@ ACT.rewindYes = function(){ var g = S.game; stopWalk(); D.rewind(g, V.post); if(
 document.addEventListener('input', function(ev){
   var t = ev.target;
   if(t.id === 'start'){ S.form.start = t.value; save(); }
+  if(t.id === 'fdir'){ S.form.dirText = D.cleanWord(t.value); S.form.dir = S.form.dirText ? 'custom' : ''; save(); drawPickN(); document.querySelectorAll('[data-set=dir]').forEach(function(b){ b.setAttribute('aria-pressed', 'false'); }); }
   if(t.id === 'rounds'){ S.form.rounds = D.normRounds(t.value); save(); drawPickN(); document.querySelectorAll('[data-set=rounds]').forEach(function(b){ b.setAttribute('aria-pressed', Number(b.dataset.v) === S.form.rounds); }); }
 });
 document.addEventListener('change', function(ev){
@@ -398,7 +409,7 @@ document.addEventListener('change', function(ev){
   if(t.id === 'speed'){ S.speed = t.value; save(); }
 });
 document.addEventListener('keydown', function(e){
-  if(e.key === 'Enter' && !e.isComposing){ if(e.target.id === 'start') ACT.go(); else if(e.target.id === 'cdir') ACT.cdir(); }
+  if(e.key === 'Enter' && !e.isComposing){ if(e.target.id === 'start' || e.target.id === 'fdir') ACT.go(); else if(e.target.id === 'cdir') ACT.cdir(); }
   if((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('g.st')){ e.preventDefault(); e.target.closest('g.st').dispatchEvent(new MouseEvent('click', {bubbles:true})); }
 });
 document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && $('modal').classList.contains('show')) closeModal(); });
