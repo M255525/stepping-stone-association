@@ -158,7 +158,7 @@ function buildIdea(g, keys){
 /* ---------- AI ---------- */
 var RULES = '規則：使用繁體中文（台灣用語）；每個詞 2～8 個字，是名詞或名詞片語；不可重複；不要出現真實人物、既有作品角色或品牌名稱。';
 function chainPrompt(g, n){
-  var all = [g.start].concat(g.steps.map(function(s){ return s.w; })), d = curDir(g);
+  var all = [g.start].concat(g.steps.map(function(s){ return s.w; })), d = g.steps.length ? curDir(g) : null;   // 第 1 輪不看方向
   return '我們在玩聯想接龍。起點是「' + g.start + '」。\n目前的鏈：' + all.join(' → ') + '\n' +
     (g.steps.length && d ? '這一段的發展方向：' + d.text + '\n' : '') +
     '請從最後一個詞「' + all[all.length - 1] + '」接下去，連續聯想 ' + n + ' 個詞。每個詞都從「前一個詞」聯想出來' + (g.steps.length && d ? '，並往上面的方向發展' : '') + '；避開太理所當然的答案，但理由要說得通。\n' + RULES +
