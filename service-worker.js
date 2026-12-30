@@ -5,6 +5,7 @@ const CACHE_NAME = 'stepping-stone-association-shell-v1';
 const SHELL_FILES = [
   './',
   './index.html',
+  './words.js',
   './data.js',
   './watermark.js',
   './app.js',

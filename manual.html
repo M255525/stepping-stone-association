@@ -6,7 +6,7 @@
 <title>踏石聯想・操作手冊</title>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Noto+Serif+TC:wght@900&display=swap" rel="stylesheet">
 <style>
-:root{--ink:#222222;--sub:#666660;--bg:#F1F1EF;--paper:#FFFFFF;--line:#DADAD4;--main:#33363B;--red:#B4322A;--accent:#D0452F}
+:root{--ink:#1D2B30;--sub:#4A5D64;--bg:#CFE3E2;--paper:#F3F6F4;--line:#A5C1C3;--main:#1C4F5C;--red:#B4322A;--accent:#B8461B}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:'Noto Sans TC','Microsoft JhengHei',sans-serif;font-weight:500;font-size:17px;line-height:1.75}
 main{max-width:800px;margin:0 auto;padding:20px 16px 48px}
@@ -28,16 +28,51 @@ ol,ul{padding-left:1.3em}
 
 <section>
 <h2>這是什麼</h2>
-<p>輸入關鍵字、每 10 輪選一次方向，連續聯想 10～100 輪，走出一組創意關鍵字</p>
+<p>給一個關鍵字，工具接第二個詞，你決定發展方向，再一輪一輪聯想下去。走完之後留下 5 個關鍵字，並串成新點子的草稿，用來做產品、課程或活動的創意發想。</p>
 </section>
 
 <section>
-<h2>怎麼用</h2>
+<h2>怎麼玩</h2>
 <ol>
-<li>（範本產生，請改寫）在「主功能」填入資料。</li>
-<li>結果會即時更新。</li>
-<li>可以按「🖨 列印」存成 PDF，每頁有浮水印。</li>
+<li>輸入起點關鍵字，或點一個範例。</li>
+<li>選<b>走幾輪</b>：10～100 輪，預設 50。</li>
+<li>選<b>發展方向</b>的次數：「一次」是定一個方向走到底；「多次」是每 5、10 或 20 輪選一次。畫面會先告訴你總共要選幾次。</li>
+<li>選<b>誰來聯想</b>（見下一段），按「出發」。</li>
+<li>第 1 輪由工具接詞，接著請你選方向。之後石頭會一顆一顆浮上來，可以暫停、調速度，或直接走到下個路口。</li>
+<li>點任何一顆石頭，下方會說明它是怎麼從前一個詞想到的。</li>
+<li>不滿意就按路標旁的「從這裡重走」，前面的詞會留著，後面重新選方向。</li>
 </ol>
+</section>
+
+<section>
+<h2>八個方向</h2>
+<ul>
+<li><b>具體物品、人與情感、場景地點、自然生物、科技未來、文化生活</b>：盡量挑這一類的詞。</li>
+<li><b>相反轉折</b>：從詞的特質反過來走，例如從「緩慢」走到「速度」。</li>
+<li><b>天馬行空</b>：中間借道一個詞再跳過去，前後兩個詞沒有直接關係。</li>
+<li>用 AI 時可以自己寫方向，例如「海洋保育」。</li>
+</ul>
+</section>
+
+<section>
+<h2>誰來聯想</h2>
+<ul>
+<li><b>內建詞庫</b>：五百多個自己整理的詞，不需要金鑰，離線也能用。每一步的理由來自兩個詞共有的特徵。起點不在詞庫時，會先找字面相近的詞；找不到就請你選一個類別。</li>
+<li><b>AI 聯想</b>：用你自己的 AI 金鑰，任何起點都能接，每次最多要 10 個詞。50 輪大約呼叫 6 次，費用算在你的帳號。AI 給的詞不夠時會再要一次，還不夠就由詞庫補上並標「詞庫補」。</li>
+<li><b>複製貼上</b>：複製提示詞貼到你常用的 AI，再把回答整段貼回來，不需要金鑰。</li>
+</ul>
+</section>
+
+<section>
+<h2>到了對岸</h2>
+<ul>
+<li>全程平均分成 5 段，每段留 1 個關鍵字，優先挑離起點遠、類別不重複的詞。</li>
+<li>點河上別的石頭，就會換掉同一段的關鍵字，點子跟著重寫。</li>
+<li>點子草稿是用固定句型串的。想要更完整的內容，可以按「請 AI 寫點子」，或複製提示詞再貼回回答。</li>
+<li>可以複製、下載 Markdown、列印成 PDF，或複製分享連結。分享連結帶著整條路，但不含 AI 寫的理由。</li>
+<li>還想走遠一點，按「再走 10 輪」，最多 100 輪。</li>
+<li>「走過的路」保留最近 10 次走完的結果。</li>
+</ul>
 </section>
 
 <section>
@@ -50,12 +85,12 @@ ol,ul{padding-left:1.3em}
 </section>
 
 <section>
-<h2>🤖 AI 解說</h2>
+<h2>🤖 AI 設定</h2>
 <ul>
 <li>到 ⚙ 常用設定 →「🤖 AI 設定」選 AI 服務（Gemini、OpenAI、Claude、OpenRouter、Grok、DeepSeek 或自訂端點），貼上你自己的 API 金鑰，按「測試連線」。</li>
 <li>金鑰只存在這台瀏覽器，按 AI 按鈕時直接傳給你選的服務，不會經過本站。</li>
 <li>沒有金鑰也可以按「📋 複製提示詞」，貼到任何 AI 使用。</li>
-<li>AI 只負責解說，數字一律以工具規則算出來的為準。</li>
+<li>起點、方向和目前的詞會傳給你選的 AI 服務，請不要輸入個資或公司機密。</li>
 </ul>
 </section>
 
@@ -63,7 +98,10 @@ ol,ul{padding-left:1.3em}
 <h2>使用警語</h2>
 <ul>
 <li>聯想結果是發想素材，不是事實或建議；使用前請自行查證與確認權利。</li>
-<li>資料只存在這台裝置的瀏覽器，不會上傳。</li>
+<li>內建詞庫的關聯是自己整理的一般印象，不是學術分類；點子還沒有驗證過市場或可行性。</li>
+<li>AI 產生的內容可能有錯，也可能碰巧和別人的名稱或作品相近，使用前請自行確認商標與著作權。</li>
+<li>使用內建詞庫時，資料只存在這台裝置的瀏覽器。使用 AI 聯想時，內容會傳給你選的 AI 服務。</li>
+<li>本工具為非官方工具，與 Google、OpenAI、Anthropic、OpenRouter、xAI、DeepSeek 等 AI 服務沒有隸屬或合作關係；各名稱為其所有者的商標。</li>
 </ul>
 </section>
 

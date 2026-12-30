@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>踏石聯想</title>
-<meta name="description" content="輸入關鍵字、每 10 輪選一次方向，連續聯想 10～100 輪，走出一組創意關鍵字">
+<meta name="description" content="輸入關鍵字、選發展方向，連續聯想 10～100 輪，走出一組創意關鍵字">
 <meta name="theme-color" content="#33363B">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icons/icon-192.png">
@@ -13,10 +13,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@700;900&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
 <style>
-/* 範本產生的起始配色（slate）。畫風要依工具主題重新設計，不要直接沿用。 */
 :root{
-  --bg:#F1F1EF; --paper:#FFFFFF; --ink:#222222; --sub:#666660; --line:#DADAD4;
-  --main:#33363B; --on-main:#F4F4F2; --accent:#D0452F;
+  /* 晴天的溪流：水面、溪石、苔、橘紅路標 */
+  --bg:#CFE3E2; --paper:#F3F6F4; --ink:#1D2B30; --sub:#4A5D64; --line:#A5C1C3;
+  --main:#1C4F5C; --on-main:#F1F7F5; --accent:#B8461B; --stone:#56636A; --moss:#5E7A4A;
   --ok:#3B7A47; --warn:#C08514; --bad:#B4322A;
   --mono:'JetBrains Mono','Consolas',monospace;
   --serif:'Noto Serif TC','PMingLiU',serif;
@@ -72,6 +72,52 @@ h1,h2,h3{margin:0;line-height:1.3}
 .result{margin-top:.7rem;background:var(--main);color:var(--on-main);border-radius:.8rem;padding:.8rem 1rem}
 .result b{font-family:var(--mono);font-size:1.6rem}
 
+/* 出發設定 */
+.start-in{font-family:var(--serif)!important;font-size:1.5rem!important;font-weight:700!important;min-height:3.4rem!important}
+.chips{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.35rem}
+.chip{border:1.5px solid var(--line);background:#fff;border-radius:.5rem;min-height:2.6rem;padding:.2rem .8rem;font-weight:700}
+.chip:hover{border-color:var(--main)}
+.chip[aria-pressed="true"]{background:var(--main);border-color:var(--main);color:var(--on-main)}
+.setg{margin-top:1rem}
+.setg>b{display:block;font-size:.95rem}
+.num-in{width:5.5rem;min-height:2.6rem;border:1.5px solid var(--line);border-radius:.5rem;text-align:center;font-family:var(--mono);font-weight:700;background:#fff}
+/* 河 */
+#river{margin-top:.8rem}
+#river svg{display:block;width:100%;height:auto;overflow:visible}
+#river .st{cursor:pointer}
+#river .st:focus{outline:none}
+#river .st:focus-visible .rock,#river .st:hover .rock{stroke:var(--accent);stroke-width:3}
+#river text{font-family:'Noto Sans TC','Microsoft JhengHei',sans-serif;font-weight:700}
+#river .new{animation:land .35s ease-out}
+@keyframes land{from{opacity:0;transform:translateY(-14px)}to{opacity:1;transform:none}}
+/* 腳邊的操作列 */
+#dock{position:sticky;bottom:calc(.5rem + env(safe-area-inset-bottom));z-index:20;background:var(--paper);border:2px solid var(--main);border-radius:.9rem;padding:.7rem .9rem;margin-top:.8rem;max-height:70dvh;overflow:auto;box-shadow:0 6px 20px rgba(20,60,70,.22)}
+#dock.fin{position:static;box-shadow:none}
+#dock .now{font-size:1rem;overflow-wrap:anywhere}
+#dock .now b{font-family:var(--serif);font-size:1.25rem}
+.prog{height:.4rem;background:var(--line);border-radius:.2rem;overflow:hidden;margin:.4rem 0}
+.prog i{display:block;height:100%;background:var(--accent)}
+.dirs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.4rem;margin-top:.5rem}
+.dirs button{border:1.5px solid var(--line);border-radius:.55rem;background:#fff;padding:.35rem .5rem;min-height:3rem;text-align:left;font-weight:700;line-height:1.3}
+.dirs button:hover{border-color:var(--accent)}
+.dirs small{display:block;font-weight:500;color:var(--sub);font-size:.74rem}
+.inl{display:flex;gap:.4rem;margin-top:.45rem}
+.inl input{flex:1 1 0;min-width:0;min-height:2.7rem;border:1.5px solid var(--line);border-radius:.5rem;padding:.2rem .6rem;background:#fff}
+#dock textarea,.idea-paste{width:100%;min-height:5rem;border:1.5px solid var(--line);border-radius:.5rem;padding:.4rem .6rem;background:#fff;margin-top:.4rem}
+.err{color:var(--bad);font-weight:700;overflow-wrap:anywhere}
+/* 對岸 */
+.keys{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.5rem;margin:.6rem 0}
+.keys div{background:var(--main);color:var(--on-main);border-radius:1.4rem 1.1rem 1.5rem 1rem;padding:.8rem .4rem;text-align:center;font-family:var(--serif);font-weight:900;font-size:1.3rem;line-height:1.3;overflow-wrap:anywhere}
+.keys small{display:block;font:500 .74rem 'Noto Sans TC',sans-serif;opacity:.85;margin-top:.15rem}
+.idea{border-top:1.5px solid var(--line);padding:.6rem 0}
+.idea b{color:var(--accent)}
+.trail{margin:.4rem 0 0;padding:0;list-style:none;columns:2;column-gap:2rem}
+.trail li{break-inside:avoid;padding:.15rem 0;font-size:.9rem}
+.trail .d{font-weight:900;color:var(--accent);margin-top:.4rem;break-after:avoid}
+.trail small{color:var(--sub);font-size:.8rem}
+.logi{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;border-top:1.5px solid var(--line);padding:.6rem 0}
+.logi>div{flex:1 1 14rem;min-width:0;overflow-wrap:anywhere}
+@media (max-width:700px){.dirs{grid-template-columns:repeat(2,minmax(0,1fr))}.dirs small{display:none}.keys{grid-template-columns:repeat(2,minmax(0,1fr))}.keys div:first-child{grid-column:1/-1}.trail{columns:1}}
 #modal{position:fixed;inset:0;background:rgba(20,20,20,.55);z-index:80;display:none;align-items:center;justify-content:center;padding:1rem}
 #modal.show{display:flex}
 #modalBox{background:var(--bg);width:100%;max-width:36rem;max-height:calc(100dvh - 2rem);overflow:auto;border-radius:1rem;padding:1rem 1.1rem}
@@ -94,16 +140,16 @@ h1,h2,h3{margin:0;line-height:1.3}
 .print-head,#pdfWatermark{display:none}
 
 @media (max-width:600px){.bar h1{font-size:1.4rem}}
-@media (prefers-reduced-motion:reduce){*{transition:none!important}#marqueeTrack{animation-duration:90s!important}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}#marqueeTrack{animation-duration:90s!important}#river .new{animation:none}}
 @media print{
   @page{size:A4;margin:12mm}
   html{font-size:11px}
   body{background:#fff;padding:0}
-  #marqueeBar,.noprint,.tabs,.toast,#modal,.foot,.bar,.warn-line,.btns{display:none!important}
+  #marqueeBar,.noprint,.tabs,.toast,#modal,.foot,.bar,.warn-line,.btns,#river,#dock{display:none!important}
   #app{max-width:none;padding:0}
   .print-head{display:block;margin-bottom:.5rem}
   .print-head h1{font-family:var(--serif);font-size:1.6rem;color:var(--main)}
-  .panel{display:block!important}
+  .panel[data-p=log],.panel[data-p=about]{display:none!important}
   .card,.result{break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #pdfWatermark{display:flex!important;position:fixed;inset:0;z-index:9999;align-items:center;justify-content:center;pointer-events:none}
   #pdfWatermark img{width:42%;min-width:200px;max-width:380px;opacity:.11}
@@ -115,6 +161,7 @@ h1,h2,h3{margin:0;line-height:1.3}
 <main id="app"></main>
 <div id="modal" role="dialog" aria-modal="true" aria-label="對話框"><div id="modalBox"></div></div>
 <noscript>這個工具需要開啟 JavaScript 才能使用。</noscript>
+<script src="words.js"></script>
 <script src="data.js"></script>
 <script src="watermark.js"></script>
 <script src="ai.js"></script>

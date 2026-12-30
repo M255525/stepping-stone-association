@@ -1,7 +1,7 @@
 {
   "name": "踏石聯想",
   "short_name": "踏石聯想",
-  "description": "輸入關鍵字、每 10 輪選一次方向，連續聯想 10～100 輪，走出一組創意關鍵字",
+  "description": "輸入關鍵字、選發展方向，連續聯想 10～100 輪，走出一組創意關鍵字",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
