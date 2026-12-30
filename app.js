@@ -158,9 +158,9 @@ function drawDock(){
   var n = g.steps.length, i = sel >= 0 && sel < n ? sel : n - 1, st = g.steps[i], fin = D.done(g), h = ''; el.classList.toggle('fin', fin); el.classList.toggle('pick', !fin && D.needDir(g));
   var sg = D.segOf(Math.min(n + (fin ? 0 : 1), g.rounds), g.every), dir = g.dirs[sg];
   h += '<div class="now" aria-live="' + (walking ? 'off' : 'polite') + '">' + (st ? esc(i ? g.steps[i - 1].w : g.start) + ' → <b>' + esc(st.w) + '</b><div class="small">' + esc(st.why || '（沒有附理由）') + '</div>' : '從 <b>' + esc(g.start) + '</b> 出發') + '</div>' +
-    '<div class="prog"><i style="width:' + n / g.rounds * 100 + '%"></i></div><div class="small">第 ' + n + '／' + g.rounds + ' 輪・' + SRC[g.src] + (msg ? '・' + esc(msg) : '') + '</div>' +
+    '<div class="prog"><i style="width:' + n / g.rounds * 100 + '%"></i></div><div class="small">第 ' + n + '／' + g.rounds + ' 輪・' + SRC[g.src] + (msg ? '・' + esc(msg) : '') + '</div>' + (g.src === 'ai' && !fin && !errText && TOOL_AI.note() ? '<div class="small" id="aiNote">' + esc(TOOL_AI.note()) + '</div>' : '') +
     (dir && n ? '<div class="dirnow">方向：<b>' + esc((dirOf(dir.id) || {icon:'✏'}).icon + ' ' + dir.text) + '</b>' + (dir.id === 'custom' && focusText(g.src, dir.text) ? '<span class="small">' + esc(focusText(g.src, dir.text)) + '</span>' : '') + '<button class="chip" data-post="' + sg + '">↩ 改方向</button>' + (!fin && g.every && D.segRange(g, sg)[1] < g.rounds ? '<span class="small">第 ' + (D.segRange(g, sg)[1] + 1) + ' 輪再請你選</span>' : '') + '</div>' : '');
-  if(errText) h += '<p class="err">' + esc(errText) + '</p><div class="btns"><button class="btn" data-act="walk">再試一次</button><button class="btn alt" data-act="useLex">改用內建詞庫走</button><button class="btn alt" data-act="settings">⚙ AI 設定</button><button class="btn alt" data-act="quit">重新開始</button></div>';
+  if(errText) h += errText + '<div class="btns"><button class="btn" data-act="walk">再試一次</button><button class="btn alt" data-act="useLex">改用內建詞庫走</button><button class="btn alt" data-act="settings">⚙ AI 設定</button><button class="btn alt" data-act="quit">重新開始</button></div>';
   else if(fin) h += '<div class="btns"><button class="btn" data-act="toEnd">看關鍵字組</button>' + (g.rounds < D.MAX ? '<button class="btn alt" data-act="more">再走 ' + Math.min(10, D.MAX - g.rounds) + ' 輪</button>' : '') + '<button class="btn alt" data-act="quit">換個起點</button></div><p class="small">點河上的石頭，可以換掉同一段的關鍵字。</p>';
   else if(D.needCat(g)) h += '<p><b>詞庫裡找不到和「' + esc(g.start) + '」相近的詞。</b>它比較像哪一類？</p><div class="dirs">' + Object.keys(D.CATS).map(function(c){ return '<button data-cat="' + c + '">' + D.CATS[c] + '</button>'; }).join('') + '</div><div class="btns"><button class="btn alt" data-act="quit">換個起點</button></div>';
   else if(D.needDir(g)){
@@ -229,9 +229,9 @@ async function fetchBatch(){
     if(t.steps.length === base) throw new Error('AI 的回答看不出聯想的詞，請再試一次或換個模型。');
     while(t.steps.length < base + need) t.steps.push(D.nextWord(t));
     queue = t.steps.slice(base); msg = ''; if(walking) tick(); else { setLive(''); drawDock(); }
-  }catch(e){ if(id === job) fail(e.name === 'TimeoutError' ? 'AI 太久沒有回應。' : 'AI 沒有成功：' + e.message); }
+  }catch(e){ if(id === job) fail(e); }
 }
-function fail(t){ walking = false; setLive(''); queue = []; msg = ''; errText = t; drawRiver(); drawDock(); }
+function fail(t){ walking = false; setLive(''); queue = []; msg = ''; errText = typeof t === 'string' ? '<p class="err">' + esc(t) + '</p>' : TOOL_AI.errHTML(t); drawRiver(); drawDock(); }
 function record(){ var g = JSON.parse(JSON.stringify(S.game)); if(!g.at){ var d = new Date(); g.at = S.game.at = today() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
   S.log = [g].concat(S.log.filter(function(x){ return !(x.at === g.at && x.start === g.start && x.seed === g.seed); })).slice(0, 10); save(); drawLog(); }
 function changed(){ if(!V.view) record(); redraw(); }
@@ -353,7 +353,7 @@ var ACT = {
       setLive('');
       if(S.game !== g || JSON.stringify(g.keys) !== k) return;   // 等待時換了關鍵字，這份就不適用
       var I = D.cleanIdea(t); if(!I) throw new Error('AI 的回答格式不對，請再試一次'); g.idea = I; changed();
-    }).catch(function(e){ setLive(''); out.textContent = '❌ ' + e.message; });
+    }).catch(function(e){ setLive(''); out.innerHTML = TOOL_AI.errHTML(e); });
   },
   ideaPaste:function(){ openModal('<h2>貼回 AI 的回答</h2><textarea class="idea-paste" id="ideaBox" aria-label="AI 的回答" placeholder="把 AI 的回答整段貼上"></textarea><div class="vstack"><button class="btn" data-act="ideaPasteOk">套用</button><button class="btn alt" data-act="close">取消</button></div>'); $('ideaBox').focus(); },
   ideaPasteOk:function(){ var I = D.cleanIdea($('ideaBox').value); if(!I){ toast('看不出點子內容，請把 AI 的回答整段貼上'); return; } S.game.idea = I; closeModal(); changed(); },

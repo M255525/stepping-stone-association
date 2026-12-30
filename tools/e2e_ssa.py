@@ -168,11 +168,14 @@ try:
         pg.fill('#aiKey', 'sample-value-123'); ok('金鑰只存本機', 'sample-value-123' in (pg.evaluate("localStorage.getItem('ssa.ai')") or '') and 'sample-value' not in (pg.evaluate("localStorage.getItem('ssa.state')") or ''))
         pg.click('#modalBox [data-act=close]')
         mode = {'m': 'ok', 'n': 0}
+        hits = []; QUOTA = 'You exceeded your current quota, please check your plan and billing details. * Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 20, model: %s, description: Generate content requests per day limit exceeded on Free Tier. Please retry in 6h11m12.735324915s.'
         def fake(route):
             mode['n'] += 1; import re as _re
             if mode['m'] == 'ok' and mode['n'] == 1: time.sleep(1.5)
             pr = json.loads(route.request.post_data)['contents'][0]['parts'][0]['text']
             if mode['m'] == 'http': return route.fulfill(status=400, content_type='application/json', body='{"error":{"message":"bad key"}}')
+            mdl = _re.search(r'models/([^:]+):', route.request.url).group(1); hits.append(mdl)
+            if mode['m'] in ('quota', 'allquota') and (mode['m'] == 'allquota' or mdl == 'gemini-3.6-flash'): return route.fulfill(status=429, content_type='application/json', body=json.dumps({'error': {'code': 429, 'status': 'RESOURCE_EXHAUSTED', 'message': QUOTA % mdl}}))
             if mode['m'] == 'bad': t = '我不確定'
             elif '新點子' in pr: t = json.dumps({'ideas': [{'title': '甲案', 'text': 'AI 內容'}], 'questions': ['問一']})
             else:
@@ -184,10 +187,28 @@ try:
         pg.click('[data-act=go]'); pg.wait_for_selector('[data-dir]')
         lv = ' '.join(pg.evaluate('_lv')); ok('AI 思考時顯示第幾輪與秒數', 'AI 正在想第 1 輪' in lv and '已 1 秒' in lv, lv)
         ok('AI 第 1 輪', S('game.steps[0].src') == 'ai')
-        mode['m'] = 'http'; pg.click('[data-dir=O]'); pg.wait_for_selector('.err'); ok('AI 錯誤時收起即時狀態', pg.locator('#live').is_hidden()); ok('AI 錯誤有說明', 'bad key' in T('.err') and S('game.steps.length') == 1)
+        mode['m'] = 'http'; pg.click('[data-dir=O]'); pg.wait_for_selector('.err'); ok('AI 錯誤時收起即時狀態', pg.locator('#live').is_hidden()); ok('AI 錯誤有說明', '拒絕了這次請求' in T('.err') and 'bad key' in pg.text_content('.errbox details') and S('game.steps.length') == 1)
         mode['m'] = 'bad'; pg.click('[data-act=walk]'); pg.wait_for_timeout(400); ok('AI 格式錯', '看不出' in T('.err'))
         mode['m'] = 'few'; pg.click('[data-act=walk]'); pg.wait_for_timeout(400); pg.click('[data-act=skip]'); pg.wait_for_function('_tool.S.game.steps.length>=11')
         ok('AI 數量不夠由詞庫補', S("game.steps.slice(1,11).filter(s=>s.src==='lex').length") == 4 and '詞庫補' in T('#trail'))
+        # 錯誤分類與備援順序
+        C = lambda st, tx, p='gemini', m='gemini-3.6-flash': pg.evaluate('a=>TOOL_AI.classify(...a)', [st, tx, p, m])
+        q = C(429, QUOTA % 'gemini-3.6-flash'); ok('每日額度說明', q['kind'] == 'day' and q['next'] and '每天 20 次' in q['why'] and '免費額度今天用完' in q['why'] and abs(q['until'] / 1000 - time.time() - 22273) < 5, q)
+        for st, tx, p, kind, nxt in [(429, 'Quota exceeded, limit: 0, per day free_tier', 'gemini', 'nofree', True), (429, 'per minute. Please retry in 31.5s', 'gemini', 'minute', True), (429, 'You exceeded your current quota, please check your plan and billing details. insufficient_quota', 'openai', 'billing', False), (429, 'x credit_balance_exhausted', 'openai', 'billing', False), (429, 'Rate limit reached rate_limit_exceeded', 'openai', 'minute', True), (400, 'Your credit balance is too low', 'claude', 'billing', False), (402, 'Insufficient Balance', 'deepseek', 'billing', False), (400, 'API key not valid. Please pass a valid API key.', 'gemini', 'key', False), (401, 'x', 'claude', 'key', False), (400, 'User location is not supported for the API use.', 'gemini', 'region', False), (404, 'models/x is not found', 'gemini', 'model', True), (503, 'overloaded', 'gemini', 'busy', True), (529, 'Overloaded', 'claude', 'busy', True)]:
+            q = C(st, tx, p, 'm'); ok('分類 %s %s' % (st, kind), q['kind'] == kind and q['next'] == nxt, q)
+        cand = lambda o: pg.evaluate('c=>TOOL_AI.candidates(c)', o)
+        ok('Gemini 備援含同家其他模型、舊名共用額度', cand({'provider': 'gemini', 'modelCustom': 'gemini-3.5-flash'}) == cand({'provider': 'gemini', 'model': 'gemini-3.6-flash'}) and len(cand({'provider': 'gemini'})) == 6)
+        ok('其他家只往便宜的換', cand({'provider': 'openai', 'model': 'gpt-6.1-terra'}) == ['gpt-6.1-terra', 'gpt-6-luna'] and cand({'provider': 'claude', 'model': 'claude-haiku-5-5'}) == ['claude-haiku-5-5'] and len(cand({'provider': 'gemini', 'noBackup': True})) == 1)
+        # 額度用完自動換模型
+        pg.click('[data-act=pause]') if pg.locator('[data-act=pause]').count() else None
+        R = "()=>TOOL_AI.callLLM('連續聯想 1 個詞',null,true).then(()=>'ok',e=>TOOL_AI.errHTML(e))"
+        mode['m'] = 'quota'; hits.clear(); r = pg.evaluate(R); ok('額度用完自動換同家模型', r == 'ok' and hits == ['gemini-3.6-flash', 'gemini-3.8-flash'] and '改用「Gemini 3.8 Flash」' in pg.evaluate('TOOL_AI.note()'), hits)
+        hits.clear(); pg.evaluate(R); ok('額度恢復前不再重試用完的模型', hits == ['gemini-3.8-flash'], hits)
+        pg.click('[data-act=settings]'); ok('AI 設定列出備援順序與暫停時間', '順序：Gemini 3.6 Flash（暫停到' in T('#aiChain'), pg.text_content('#aiChain')); pg.screenshot(path=os.path.join(SHOTS, 'aiset.png'))
+        pg.uncheck('#aiBackup'); ok('可以關掉備援', T('#aiChain').startswith('只用：')); pg.check('#aiBackup'); pg.click('#modalBox [data-act=close]')
+        mode['m'] = 'ok'; pg.click('[data-act=walk]'); pg.wait_for_selector('#aiNote'); ok('操作列寫出備援模型', 'Gemini 3.8 Flash' in T('#aiNote')); pg.screenshot(path=os.path.join(SHOTS, 'ainote.png'))
+        pg.evaluate("localStorage.setItem('ssa.aiRest','{}')"); mode['m'] = 'allquota'; hits.clear(); r = pg.evaluate(R); ok('全部用完時說明試過哪些', len(hits) == 6 and '也試過備援模型' in r and '怎麼辦' in r, r)
+        pg.evaluate("h=>{const d=document.createElement('div');d.id='tmpErr';d.className='card';d.innerHTML=h;document.querySelector('#panel-main').prepend(d)}", r); pg.locator('#tmpErr').screenshot(path=os.path.join(SHOTS, 'aierr.png')); pg.evaluate("()=>{tmpErr.remove();localStorage.setItem('ssa.aiRest','{}')}")
         mode['m'] = 'ok'; pg.wait_for_function('_tool.S.game.steps.length>=12'); pg.click('[data-act=skip]'); pg.wait_for_selector('.keys'); ok('AI 走完 20 輪', S('game.steps.length') == 20)
         pg.click('[data-act=aiIdea]'); pg.wait_for_function("document.querySelector('#end').innerText.includes('甲案')"); ok('AI 點子', '由 AI 撰寫' in T('#end'))
         pg.click('.tabs [data-tab=log]'); c = pg.locator('.logi').count(); pg.click('[data-del="0"]'); ok('刪除紀錄', pg.locator('.logi').count() == c - 1)

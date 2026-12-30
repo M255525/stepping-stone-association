@@ -25,7 +25,7 @@
 - 畫風：晴天溪流，踏石過河；石頭、河岸、路標都是程式自繪 SVG，10／5／3 欄隨寬度。圖示由 `tools/make_icons.py` 產生。
 
 ## AI（BYOK）
-- `ai.js`：7 家 `callLLM`＋`geminiModelFix` 複製自 `政府補助認證產生器/shop-opening-checklist/ai.js`（正本改了這裡也要改）。金鑰存 `ssa.ai`，只在這台瀏覽器。⚙「🤖 AI 設定」。
+- `ai.js`：7 家 `callLLM`＋`geminiModelFix` 複製自 `政府補助認證產生器/shop-opening-checklist/ai.js`（正本改了這裡也要改）。**錯誤說明（`classify`／`errHTML`）與同一家備援模型（`candidates`／`callLLM`→`callModel`）是這個工具自己加的，正本與 tool-scaffold 範本都沒有；不可對本專案跑 `maintain.mjs upgrade`，會整段蓋掉。** 額度用完的模型記在 `ssa.aiRest`（恢復時間），換金鑰會清掉；`gemini-3.5-flash`／`3.7-flash` 會轉到 3.6／3.8 並共用額度，`realModel` 要先換算。除 Gemini 外只往更便宜的換；餘額、金鑰、地區問題不換。模型與價格 2026-12-30 依各家官方文件查證。金鑰存 `ssa.ai`，只在這台瀏覽器。⚙「🤖 AI 設定」。
 - 原則：AI 只接詞與寫點子，挑關鍵字一律由規則或玩家決定；每個 AI 功能都要有「📋 複製提示詞」（沒金鑰也能用）。
 
 ## 標準配備
