@@ -38,17 +38,29 @@ function render(){
   var licTop = '';
   var h ='<div class="print-head"><h1>踏石聯想</h1><div class="small">列印日期 ' + today() + '</div></div>' +
     '<div class="bar"><h1><span class="seal">踏</span>踏石聯想<small>輸入關鍵字、選發展方向，連續聯想 10～100 輪，走出一組創意關鍵字</small></h1>' +
-    licTop + '<a class="ibtn noprint" href="manual.html">📖 操作手冊</a><button class="ibtn" data-act="print">🖨 列印</button><button class="ibtn" data-act="settings" aria-label="常用設定">⚙</button></div>' +
+    licTop + '<a class="ibtn noprint" href="manual.html">📖 操作手冊</a><button class="ibtn" data-act="pdf">⬇ 輸出 PDF</button><button class="ibtn" data-act="print">🖨 列印</button><button class="ibtn" data-act="clear">🗑 清除</button><button class="ibtn" data-act="settings" aria-label="常用設定">⚙</button></div>' +
     '<p class="warn-line">聯想結果是發想素材，不是事實或建議；使用前請自行查證與確認權利。<button data-act="warn">⚠ 使用警語</button></p>' +
+    '<div class="livebox"><div id="live" role="status" aria-label="目前進度" hidden><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><b id="liveText"></b><span id="liveSec" class="num" aria-hidden="true"></span></div></div>' +
     '<nav class="tabs" role="tablist">' + TABS.map(function(t){ return '<button role="tab" data-tab="' + t[0] + '" aria-selected="' + (V.tab === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</nav>' +
     TABS.map(function(t){ return '<section class="panel" data-p="' + t[0] + '" id="panel-' + t[0] + '"' + (V.tab === t[0] ? '' : ' hidden') + '></section>'; }).join('') +
     '<footer class="foot">👤 創作者 Mark Tsai（蔡豐全）・<a href="manual.html">📖 操作手冊</a>・<a href="#" data-act="warn">⚠ 使用警語</a>' + (standalone ? '' : '・<a href="#" data-act="install">📲 加入主畫面</a>') +
     '<br><img src="' + COUNTER + '" alt="訪客次數" height="20" loading="lazy" style="vertical-align:middle;margin-top:.4rem"></footer>';
   $('app').innerHTML = h;
   $('panel-about').innerHTML = aboutHTML();
-  drawLog(); drawMain(); drawPickN();
+  drawLog(); drawMain(); drawPickN(); drawLive();
 }
 var walking = false, timer = null, job = 0, queue = [], msg = '', errText = '', lastNew = -1, sel = -1;
+/* 即時狀態：走路、AI 思考、產生 PDF 時顯示跳動的標示與已用秒數，每秒更新，讓人知道還在運作 */
+var live = null, liveT = null;
+function setLive(text){
+  if(!text){ clearInterval(liveT); live = null; liveT = null; drawLive(); return; }
+  if(!live){ live = {t:Date.now()}; liveT = setInterval(drawLive, 1000); }
+  live.text = text; drawLive();
+}
+function drawLive(){
+  var e = $('live'); if(!e) return; e.hidden = !live; document.documentElement.classList.toggle('is-live', !!live); if(!live) return;
+  $('liveText').textContent = live.text; $('liveSec').textContent = '已 ' + Math.floor((Date.now() - live.t) / 1000) + ' 秒';
+}
 function game(){ return V.view || S.game; }
 function drawMain(){ $('panel-main').innerHTML = game() ? playHTML() : setupHTML(); if(game()){ drawRiver(); drawDock(); drawEnd(); } }
 
@@ -82,34 +94,43 @@ function rock(cx, cy, rx, ry, i){ // 每顆石頭形狀略不同，但同一輪�
   function mid(a, b){ return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; }
   var s = mid(p[n - 1], p[0]), d = 'M' + s.map(Math.round).join(' '); p.forEach(function(q, k){ d += 'Q' + q.map(Math.round).join(' ') + ' ' + mid(q, p[(k + 1) % n]).map(Math.round).join(' '); }); return d + 'Z';
 }
-function drawRiver(){
-  var box = $('river'), g = game(); if(!box || !g) return;
-  var foc = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.stone : null;
-  var W = Math.max(300, box.clientWidth || 1000), cols = W >= 860 ? 10 : W >= 520 ? 5 : 3, cw = W / cols, rh = 92, y = 0, h = '', pts = [], flip = 0, keys = g.keys || [];
+// forPdf：不畫重走按鈕與選取框；cuts＝可以換頁的 y 位置
+function riverSVG(g, W, forPdf){
+  var cuts = [], cols = W >= 860 ? 10 : W >= 520 ? 5 : 3; if(g.every === 5) cols = Math.min(cols, 5);   // 一段剛好一排
+  var cw = W / cols, rh = 92, y = 0, h = '', pts = [], flip = 0, keys = g.keys || [];
   h += '<path d="M0 0H' + W + 'V44Q' + W * .75 + ' 62 ' + W / 2 + ' 48T0 52Z" fill="var(--moss)"/><text x="' + W / 2 + '" y="31" text-anchor="middle" font-size="20" fill="#fff">起點：' + esc(g.start) + '</text>';
   y = 66;
-  for(var s = 0; s < D.segCount(g); s++){
-    var r = D.segRange(g, s), dir = g.dirs[s], can = !V.view && dir && g.steps.length > Math.max(1, r[0] - 1);
+  var segs = forPdf && !D.done(g) ? D.segOf(g.steps.length, g.every) + 1 : D.segCount(g);   // 沒走完的 PDF 只畫到目前這一段
+  for(var s = 0; s < segs; s++){
+    var r = D.segRange(g, s), dir = g.dirs[s], can = !forPdf && !V.view && dir && g.steps.length > Math.max(1, r[0] - 1);
     var lab = '第 ' + r[0] + '～' + r[1] + ' 輪　' + (dir ? '往「' + dir.text + '」' : '方向未定'), lw = Math.min(W - 8, Array.from(lab).length * 14 + 40);
     h += '<path d="M4 ' + (y + 4) + 'h' + (lw - 14) + 'l14 14l-14 14h-' + (lw - 14) + 'z" fill="' + (dir ? 'var(--accent)' : '#8FA9AC') + '"/><text x="16" y="' + (y + 23) + '" font-size="14" fill="#fff">' + esc(lab) + '</text>';
     if(can) h += W > 520 ? '<g class="st" role="button" tabindex="0" data-post="' + s + '"><rect class="rock" x="' + (lw + 10) + '" y="' + (y + 3) + '" width="112" height="30" rx="6" fill="#F3F6F4"/><text x="' + (lw + 66) + '" y="' + (y + 23) + '" text-anchor="middle" font-size="13" fill="#1D2B30">↩ 從這裡重走</text></g>'
       : '<g class="st" role="button" tabindex="0" data-post="' + s + '" aria-label="從這裡重走"><rect class="rock" x="' + (W - 58) + '" y="' + (y + 1) + '" width="56" height="34" rx="6" fill="#F3F6F4"/><text x="' + (W - 30) + '" y="' + (y + 23) + '" text-anchor="middle" font-size="13" fill="#1D2B30">重走</text></g>';
+    if(s) cuts.push(y - 4);
     y += 42;
     for(var k = r[0]; k <= r[1]; k++){ var n = k - r[0], row = Math.floor(n / cols), c = n % cols; if((flip + row) % 2) c = cols - 1 - c; pts[k - 1] = [cw * (c + .5), y + row * rh + rh / 2 + Math.sin(k * 1.9) * 7]; }
-    var rows = Math.ceil((r[1] - r[0] + 1) / cols); flip += rows; y += rows * rh + 8;   // 下一段從這一段結束的那側接著走
+    var rows = Math.ceil((r[1] - r[0] + 1) / cols); flip += rows; for(var w = 1; w < rows; w++) cuts.push(y + w * rh); y += rows * rh + 8;   // 下一段從這一段結束的那側接著走
   }
   var walk = g.steps.length, ln = pts.slice(0, walk).map(function(p, i){ return (i ? 'L' : 'M') + Math.round(p[0]) + ' ' + Math.round(p[1]); }).join('');
   if(ln) h = '<path d="' + ln + '" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round" opacity=".9"/>' + h;
   pts.forEach(function(p, i){
     var st = g.steps[i], rx = Math.min(cw * .46, 56), ry = 32;
-    if(!st){ h += '<path d="' + rock(p[0], p[1], rx * .72, ry * .62, i) + '" fill="#A9C6C7"/><text x="' + p[0] + '" y="' + (p[1] + 5) + '" text-anchor="middle" font-size="13" fill="#4A5D64">' + (i + 1) + '</text>'; return; }
+    if(!st){ h += (walking && !forPdf && i === walk ? '<path class="next" d="' + rock(p[0], p[1], rx * .86, ry * .8, i) + '" fill="none" stroke="var(--accent)" stroke-width="3"/>' : '') + '<path d="' + rock(p[0], p[1], rx * .72, ry * .62, i) + '" fill="#A9C6C7"/><text x="' + p[0] + '" y="' + (p[1] + 5) + '" text-anchor="middle" font-size="13" fill="#4A5D64">' + (i + 1) + '</text>'; return; }
     var key = keys.indexOf(i) >= 0, L = wrap(st.w), fs = Math.min(17, (rx * 2 - 14) / Math.max.apply(null, L.map(function(t){ return Array.from(t).reduce(function(a, ch){ return a + (ch.charCodeAt(0) < 256 ? .62 : 1); }, 0); })));
     h += '<g class="st' + (i === lastNew ? ' new' : '') + '" role="button" tabindex="0" data-stone="' + i + '" aria-label="第 ' + (i + 1) + ' 輪：' + esc(st.w) + (key ? '（關鍵字）' : '') + '"><title>' + esc(st.why) + '</title>' +
-      '<path d="' + rock(p[0], p[1] + 6, rx, ry, i) + '" fill="#8DB1B4"/><path class="rock" d="' + rock(p[0], p[1], rx, ry, i) + '" fill="' + (key ? 'var(--accent)' : 'var(--stone)') + '" stroke="' + (i === sel || (i === walk - 1 && !D.done(g)) ? '#fff' : 'none') + '" stroke-width="3"/>' +
+      '<path d="' + rock(p[0], p[1] + 6, rx, ry, i) + '" fill="#8DB1B4"/><path class="rock" d="' + rock(p[0], p[1], rx, ry, i) + '" fill="' + (key ? 'var(--accent)' : 'var(--stone)') + '" stroke="' + (!forPdf && (i === sel || (i === walk - 1 && !D.done(g))) ? '#fff' : 'none') + '" stroke-width="3"/>' +
       L.map(function(t, q){ return '<text x="' + p[0] + '" y="' + (p[1] + fs * .36 + (q - (L.length - 1) / 2) * fs * 1.15) + '" text-anchor="middle" font-size="' + fs.toFixed(1) + '" fill="#fff">' + esc(t) + '</text>'; }).join('') + '</g>';
   });
-  h += '<path d="M0 ' + (y + 60) + 'V' + (y + 18) + 'Q' + W * .25 + ' ' + (y + 2) + ' ' + W / 2 + ' ' + (y + 14) + 'T' + W + ' ' + (y + 10) + 'V' + (y + 60) + 'Z" fill="var(--moss)"/><text x="' + W / 2 + '" y="' + (y + 44) + '" text-anchor="middle" font-size="18" fill="#fff">對岸' + (D.done(g) ? '，到了' : '') + '</text>';
-  box.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + (y + 60) + '" aria-label="聯想石頭路，共 ' + g.rounds + ' 顆">' + h + '</svg>';
+  h += '<path d="M0 ' + (y + 60) + 'V' + (y + 18) + 'Q' + W * .25 + ' ' + (y + 2) + ' ' + W / 2 + ' ' + (y + 14) + 'T' + W + ' ' + (y + 10) + 'V' + (y + 60) + 'Z" fill="var(--moss)"/><text x="' + W / 2 + '" y="' + (y + 44) + '" text-anchor="middle" font-size="18" fill="#fff">' + (D.done(g) ? '對岸，到了' : forPdf ? '走到這裡，還沒過河' : '對岸') + '</text>';
+  cuts.push(y + 60);
+  return {svg:h, w:W, h:y + 60, cuts:cuts};
+}
+function drawRiver(){
+  var box = $('river'), g = game(); if(!box || !g) return;
+  var foc = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.stone : null;
+  var R = riverSVG(g, Math.max(300, box.clientWidth || 1000));
+  box.innerHTML = '<svg viewBox="0 0 ' + R.w + ' ' + R.h + '" aria-label="聯想石頭路，共 ' + g.rounds + ' 顆">' + R.svg + '</svg>';
   if(foc != null){ var fe = box.querySelector('[data-stone="' + foc + '"]'); if(fe) fe.focus({preventScroll:true}); }
   $('trail').innerHTML = g.steps.map(function(st, i){ var sg = D.segOf(i + 1, g.every), first = i === 1 || (i > 1 && D.segRange(g, sg)[0] === i + 1); return (first && g.dirs[sg] ? '<li class="d">方向：' + esc(g.dirs[sg].text) + '</li>' : '') + '<li>' + (i + 1) + '. <b>' + esc(st.w) + '</b> <small>' + esc(st.why) + (g.src !== 'lex' && st.src === 'lex' ? '（詞庫補）' : '') + '</small></li>'; }).join('') || '<li><small>還沒出發</small></li>';
 }
@@ -143,15 +164,29 @@ function drawEnd(){
   el.innerHTML = '<div class="card"><h3>從「' + esc(g.start) + '」走了 ' + g.rounds + ' 輪，留下這 5 個關鍵字</h3><div class="keys">' + g.keys.map(function(k){ return '<div>' + esc(g.steps[k].w) + '<small>第 ' + (k + 1) + ' 輪</small></div>'; }).join('') + '</div>' +
     '<p class="small">' + (I.src === 'ai' ? '以下點子由 AI 撰寫，請自行查證。' : '以下是用句型把關鍵字串起來的草稿，拿來刺激想法用。') + '</p>' + I.ideas.map(function(x){ return '<div class="idea"><b>' + esc(x.title) + '</b><br>' + esc(x.text) + '</div>'; }).join('') +
     (I.questions.length ? '<div class="idea"><b>往下想</b><ol style="margin:.2rem 0;padding-left:1.4em">' + I.questions.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ol></div>' : '') +
-    '<div class="btns"><button class="btn" data-act="copyMd">📋 複製結果</button><button class="btn alt" data-act="md">下載 Markdown</button><button class="btn alt" data-act="share">🔗 分享連結</button><button class="btn alt" data-act="print">🖨 列印</button></div>' +
+    '<div class="btns"><button class="btn" data-act="copyMd">📋 複製結果</button><button class="btn alt" data-act="pdf">⬇ 輸出 PDF</button><button class="btn alt" data-act="md">下載 Markdown</button><button class="btn alt" data-act="share">🔗 分享連結</button><button class="btn alt" data-act="print">🖨 列印</button></div>' +
     (V.view ? '' : '<div class="btns"><button class="btn alt" data-act="aiIdea">✨ 請 AI 寫點子</button><button class="btn alt" data-act="aiCopy">📋 複製提示詞</button><button class="btn alt" data-act="ideaPaste">貼回 AI 的回答</button></div><div id="aiOut" class="small" role="status"></div>') + '</div>';
 }
 
+/* ---------- 輸出 PDF ---------- */
+var pdfBusy = false;
+function savePdf(){
+  var g = game(); if(!g || !g.steps.length){ toast('還沒有內容，先走幾步再輸出 PDF'); return; }
+  if(pdfBusy) return; if(walking) ACT.pause(); pdfBusy = true; setLive('正在產生 PDF');
+  var fin = D.done(g), I = fin ? idea(g) : null, R = riverSVG(g, 1000, true), cs = getComputedStyle(document.documentElement), trail = [];
+  R.svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + R.w * 1.5 + '" height="' + R.h * 1.5 + '" viewBox="0 0 ' + R.w + ' ' + R.h + '" font-family="Noto Sans TC,Microsoft JhengHei,PingFang TC,sans-serif" font-weight="700">' + R.svg.replace(/var\((--[a-z]+)\)/g, function(_, k){ return cs.getPropertyValue(k).trim(); }) + '</svg>';
+  g.steps.forEach(function(s, i){ var sg = D.segOf(i + 1, g.every); if((i === 1 || (i > 1 && D.segRange(g, sg)[0] === i + 1)) && g.dirs[sg]) trail.push({dir:g.dirs[sg].text}); trail.push({n:i + 1, w:s.w, why:s.why + (g.src !== 'lex' && s.src === 'lex' ? '（詞庫補）' : '')}); });
+  return SSA_PDF.make({onStep:function(m){ setLive('正在產生 PDF：' + m); }, title:'踏石聯想：' + g.start, meta:'走了 ' + g.steps.length + '／' + g.rounds + ' 輪・' + SRC[g.src] + '・輸出日期 ' + today(), keys:fin ? g.keys.map(function(k){ return {w:g.steps[k].w, n:k + 1}; }) : [],
+    ideas:I ? I.ideas : [], questions:I ? I.questions : [], note:I && I.src === 'ai' ? '以下點子由 AI 撰寫，請自行查證。' : '以下是用句型把關鍵字串起來的草稿，拿來刺激想法用。', river:R, trail:trail, foot:'踏石聯想　m255525.github.io/stepping-stone-association'
+  }).then(function(b){ download(fileName(g) + '.pdf', b, 'application/pdf'); toast('PDF 已下載'); }, function(e){ toast('PDF 產生失敗，請改用「🖨 列印」另存 PDF'); console.error(e); }).then(function(){ pdfBusy = false; setLive(''); });
+}
+function fileName(g){ return '踏石聯想-' + g.start.replace(/[\\/:*?"<>|]/g, '') + '-' + today(); }
+
 /* ---------- 走路 ---------- */
-function stopWalk(){ walking = false; clearTimeout(timer); job++; queue = []; msg = ''; errText = ''; }
-function startWalk(){ if(!S.game || V.view) return; if(S.game.src === 'paste'){ redraw(); return; } errText = ''; walking = true; clearTimeout(timer); tick(); }
+function stopWalk(){ walking = false; setLive(''); clearTimeout(timer); job++; queue = []; msg = ''; errText = ''; }
+function startWalk(){ if(!S.game || V.view) return; if(S.game.src === 'paste'){ redraw(); return; } errText = ''; walking = true; clearTimeout(timer); setLive('聯想進行中'); tick(); }
 function redraw(){ drawRiver(); drawDock(); drawEnd(); }
-function halt(){ walking = false; msg = ''; var g = S.game; if(D.done(g)){ g.keys = D.pickKeywords(g); record(); } save(); redraw(); if(D.done(g)) $('end').scrollIntoView({block:'start'}); }
+function halt(){ walking = false; msg = ''; setLive(''); var g = S.game; if(D.done(g)){ g.keys = D.pickKeywords(g); record(); } save(); redraw(); if(D.done(g)) $('end').scrollIntoView({block:'start'}); }
 function tick(){
   var g = S.game; if(!walking || !g) return;
   if(D.done(g) || D.needDir(g) || D.needCat(g)){ halt(); return; }
@@ -160,31 +195,31 @@ function tick(){
   else { fetchBatch(); return; }
   lastNew = g.steps.length - 1; sel = -1; save(); drawRiver(); lastNew = -1; 
   if(D.done(g) || D.needDir(g)){ halt(); if(!D.done(g)) follow(); return; }
-  drawDock(); follow(); timer = setTimeout(tick, SPEED[S.speed]);
+  setLive('聯想進行中，第 ' + (g.steps.length + 1) + '／' + g.rounds + ' 輪'); drawDock(); follow(); timer = setTimeout(tick, SPEED[S.speed]);
 }
 // AI：一次要一段；數量不夠再要一次，還不夠由詞庫補上並標示
 async function fetchBatch(){
   var g = S.game, id = ++job;
   if(!TOOL_AI.ready()){ fail('還沒有設定 AI 金鑰，請到 ⚙ 常用設定 →「🤖 AI 設定」填入。'); return; }
-  msg = 'AI 聯想中…'; drawDock();
   var need = Math.min(D.BATCH, D.leftInSeg(g)), t = JSON.parse(JSON.stringify(g)), base = g.steps.length;
+  msg = 'AI 正在想第 ' + (base + 1) + (need > 1 ? '～' + (base + need) : '') + ' 輪'; setLive(msg); drawRiver(); drawDock();
   try{
     for(var k = 0; k < 2 && t.steps.length < base + need; k++){
-      var left = base + need - t.steps.length, raw = await TOOL_AI.callLLM(D.chainPrompt(t, left), null, true, function(m){ if(id === job){ msg = m; drawDock(); } });
+      var left = base + need - t.steps.length, raw = await TOOL_AI.callLLM(D.chainPrompt(t, left), null, true, function(m){ if(id === job){ msg = m; setLive(m); drawDock(); } });
       if(id !== job) return;
       t.steps = t.steps.concat(D.cleanChain(raw, t, left, 'ai'));
     }
     if(t.steps.length === base) throw new Error('AI 的回答看不出聯想的詞，請再試一次或換個模型。');
     while(t.steps.length < base + need) t.steps.push(D.nextWord(t));
-    queue = t.steps.slice(base); msg = ''; if(walking) tick(); else drawDock();
+    queue = t.steps.slice(base); msg = ''; if(walking) tick(); else { setLive(''); drawDock(); }
   }catch(e){ if(id === job) fail(e.name === 'TimeoutError' ? 'AI 太久沒有回應。' : 'AI 沒有成功：' + e.message); }
 }
-function fail(t){ walking = false; queue = []; msg = ''; errText = t; drawDock(); }
+function fail(t){ walking = false; setLive(''); queue = []; msg = ''; errText = t; drawRiver(); drawDock(); }
 function record(){ var g = JSON.parse(JSON.stringify(S.game)); if(!g.at){ var d = new Date(); g.at = S.game.at = today() + ' ' + ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
   S.log = [g].concat(S.log.filter(function(x){ return !(x.at === g.at && x.start === g.start && x.seed === g.seed); })).slice(0, 10); save(); drawLog(); }
 function changed(){ if(!V.view) record(); redraw(); }
 function drawLog(){
-  $('panel-log').innerHTML = '<div class="card"><h3>走過的路</h3><p class="small">保留最近 10 次走完的結果，只存在這台裝置。</p>' + (S.log.length ? S.log.map(function(g, i){ return '<div class="logi"><div><b>' + esc(g.start) + '</b>　<span class="small">' + g.rounds + ' 輪・' + esc(g.at || '') + '</span><br>' + (g.keys || D.pickKeywords(g)).map(function(k){ return esc(g.steps[k].w); }).join('、') + '</div><button class="btn alt" data-log="' + i + '">打開</button><button class="btn alt" data-del="' + i + '" aria-label="刪除 ' + esc(g.start) + '">刪除</button></div>'; }).join('') : '<p>還沒有走完的紀錄。</p>') + '</div>';
+  $('panel-log').innerHTML = '<div class="card"><h3>走過的路</h3><p class="small">保留最近 10 次走完的結果，只存在這台裝置。</p>' + (S.log.length ? S.log.map(function(g, i){ return '<div class="logi"><div><b>' + esc(g.start) + '</b>　<span class="small">' + g.rounds + ' 輪・' + esc(g.at || '') + '</span><br>' + (g.keys || D.pickKeywords(g)).map(function(k){ return esc(g.steps[k].w); }).join('、') + '</div><button class="btn alt" data-log="' + i + '">打開</button><button class="btn alt" data-del="' + i + '" aria-label="刪除 ' + esc(g.start) + '">刪除</button></div>'; }).join('')  + '<div class="btns"><button class="btn alt" data-act="clearLog">🗑 清除全部紀錄</button></div>' : '<p>還沒有走完的紀錄。</p>') + '</div>';
 }
 function readHash(){ var m = /^#s=(.+)/.exec(location.hash); if(!m) return false; var g = D.decodeShare(m[1]); if(!g){ setTimeout(function(){ toast('這個分享連結不完整，打不開'); }, 300); return false; } stopWalk(); V.view = g; V.tab = 'main'; return true; }
 function leave(){ V.view = null; if(location.hash) history.replaceState(null, '', location.pathname + location.search); }
@@ -252,9 +287,9 @@ var ACT = {
     stopWalk(); sel = -1; S.game = D.newGame({start:f.start, rounds:f.rounds, every:f.every, src:f.src, seed:Math.random().toString(36).slice(2, 8)}); save(); drawMain(); startWalk();
   },
   walk:startWalk,
-  pause:function(){ walking = false; clearTimeout(timer); msg = ''; drawDock(); },
+  pause:function(){ walking = false; setLive(''); clearTimeout(timer); msg = ''; drawRiver(); drawDock(); },
   skip:function(){
-    var g = S.game; clearTimeout(timer); walking = true;
+    var g = S.game; clearTimeout(timer); walking = true; setLive('聯想進行中');
     if(g.src === 'lex'){ D.walkSegment(g); sel = -1; halt(); return; }
     if(queue.length){ g.steps = g.steps.concat(queue); queue = []; }
     sel = -1; redraw(); tick();
@@ -267,6 +302,17 @@ var ACT = {
   },
   quitYes:function(){ stopWalk(); S.game = null; sel = -1; save(); closeModal(); drawMain(); drawPickN(); $('start').focus(); },
   more:function(){ var g = S.game; g.rounds = Math.min(D.MAX, g.rounds + 10); delete g.keys; delete g.idea; delete g.at; sel = -1; save(); redraw(); startWalk(); },
+  pdf:savePdf,
+  // 清除：起點與目前這條路；輪數、方向次數等設定和「走過的路」都留著
+  clear:function(){
+    if(V.view){ leave(); drawMain(); drawPickN(); toast('已關閉分享內容'); return; }
+    if(S.game && S.game.steps.length){ ACT.pause(); openModal('<h2>清除目前的內容？</h2><p>會清掉起點「' + esc(S.game.start) + '」和這條路，無法復原。' + (D.done(S.game) ? '這次走完的結果仍留在「走過的路」。' : '這條路還沒走完，不會留下紀錄。') + '</p><div class="vstack"><button class="btn red" data-act="clearYes">清除</button><button class="btn alt" data-act="close">取消</button></div>'); return; }
+    if(!S.game && !S.form.start){ toast('目前沒有要清除的內容'); return; }
+    ACT.clearYes();
+  },
+  clearYes:function(){ S.form.start = ''; showTab('main'); ACT.quitYes(); toast('已清除，可以輸入新的關鍵字'); },
+  clearLog:function(){ openModal('<h2>清除全部紀錄？</h2><p>「走過的路」的 ' + S.log.length + ' 筆紀錄都會刪掉，無法復原。</p><div class="vstack"><button class="btn red" data-act="clearLogYes">清除全部紀錄</button><button class="btn alt" data-act="close">取消</button></div>'); },
+  clearLogYes:function(){ S.log = []; save(); closeModal(); drawLog(); toast('已清除紀錄'); },
   toEnd:function(){ $('end').scrollIntoView({block:'start', behavior:'smooth'}); },
   cdir:function(){ if(!D.setDir(S.game, 'custom', $('cdir').value)){ toast('請寫下方向'); return; } save(); redraw(); startWalk(); },
   copyChain:function(){ copyText(D.chainPrompt(S.game, Math.min(D.BATCH, D.leftInSeg(S.game))), '已複製提示詞，貼到你常用的 AI'); },
@@ -278,17 +324,18 @@ var ACT = {
   mine:function(){ var g = V.view; leave(); S.form.start = g.start; stopWalk(); S.game = null; save(); drawMain(); drawPickN(); },
   leave:function(){ leave(); drawMain(); drawPickN(); },
   copyMd:function(){ var g = game(); copyText(D.toMarkdown(g, g.keys, idea(g)), '已複製結果'); },
-  md:function(){ var g = game(); download('踏石聯想-' + g.start.replace(/[\\/:*?"<>|]/g, '') + '-' + today() + '.md', D.toMarkdown(g, g.keys, idea(g)), 'text/markdown'); },
+  md:function(){ var g = game(); download(fileName(g) + '.md', D.toMarkdown(g, g.keys, idea(g)), 'text/markdown'); },
   share:function(){ copyText(location.href.split('#')[0] + '#s=' + D.encodeShare(game()), '已複製分享連結'); },
   aiCopy:function(){ copyText(D.ideaPrompt(S.game, S.game.keys), '已複製提示詞，可以貼到任何 AI'); },
   aiIdea:function(){
     var out = $('aiOut'), g = S.game, k = JSON.stringify(g.keys);
     if(!TOOL_AI.ready()){ out.textContent = '還沒有設定 AI 金鑰：到 ⚙ 常用設定 →「🤖 AI 設定」填入，或按「📋 複製提示詞」貼到任何 AI。'; return; }
-    out.textContent = 'AI 思考中…';
-    TOOL_AI.callLLM(D.ideaPrompt(g, g.keys), null, true, function(m){ out.textContent = m; }).then(function(t){
+    out.textContent = 'AI 思考中…'; setLive('AI 正在寫點子');
+    TOOL_AI.callLLM(D.ideaPrompt(g, g.keys), null, true, function(m){ out.textContent = m; setLive(m); }).then(function(t){
+      setLive('');
       if(S.game !== g || JSON.stringify(g.keys) !== k) return;   // 等待時換了關鍵字，這份就不適用
       var I = D.cleanIdea(t); if(!I) throw new Error('AI 的回答格式不對，請再試一次'); g.idea = I; changed();
-    }).catch(function(e){ out.textContent = '❌ ' + e.message; });
+    }).catch(function(e){ setLive(''); out.textContent = '❌ ' + e.message; });
   },
   ideaPaste:function(){ openModal('<h2>貼回 AI 的回答</h2><textarea class="idea-paste" id="ideaBox" aria-label="AI 的回答" placeholder="把 AI 的回答整段貼上"></textarea><div class="vstack"><button class="btn" data-act="ideaPasteOk">套用</button><button class="btn alt" data-act="close">取消</button></div>'); $('ideaBox').focus(); },
   ideaPasteOk:function(){ var I = D.cleanIdea($('ideaBox').value); if(!I){ toast('看不出點子內容，請把 AI 的回答整段貼上'); return; } S.game.idea = I; closeModal(); changed(); },

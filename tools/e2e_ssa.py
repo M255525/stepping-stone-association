@@ -27,6 +27,7 @@ try:
         ctx.route('**/visitor-badge.laobi.icu/**', lambda r: r.abort())
         # 擋掉意見回饋後端（測試不寫進使用者回饋收集箱）
         ctx.route('https://script.google.com/macros/s/AKfycbw9fE*/**', lambda r: r.abort())
+        ctx.set_default_timeout(6000)
         pg = ctx.new_page(); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.goto(BASE); pg.wait_for_timeout(700)
@@ -61,6 +62,9 @@ try:
         ctx.grant_permissions(['clipboard-read', 'clipboard-write'], origin=BASE.rstrip('/'))
         clip = lambda: pg.evaluate('navigator.clipboard.readText()')
         pg.click('[data-act=go]'); ok('空白不能出發', S('game') is None)
+        pg.click('.bar [data-act=clear]'); ok('沒內容時清除只提示', '沒有要清除' in T('.toast'))
+        pg.click('.bar [data-act=pdf]'); ok('沒內容不輸出 PDF', '還沒有內容' in T('.toast'))
+        pg.fill('#start', '雨傘'); pg.click('.bar [data-act=clear]'); ok('清除起點', pg.input_value('#start') == '' and S('form.start') == '')
         ok('預設 50 輪選 5 次', '50 輪，會請你選 5 次' in T('#pickN'))
         pg.click('[data-v=once]'); ok('一次性只選 1 次', '選 1 次' in T('#pickN') and pg.locator('[data-set=every]').count() == 0)
         pg.click('[data-v=multi]'); pg.click('[data-set=every][data-v="5"]'); ok('每 5 輪＝10 次', '選 10 次' in T('#pickN'))
@@ -70,8 +74,12 @@ try:
         pg.screenshot(path=os.path.join(SHOTS, 'setup.png'))
         pg.fill('#start', '咖啡'); pg.press('#start', 'Enter'); pg.wait_for_timeout(200)
         ok('第 1 輪後請選方向', S('game.steps.length') == 1 and pg.locator('[data-dir]').count() == 8)
-        pg.click('[data-dir=N]'); pg.wait_for_timeout(900); pg.click('[data-act=pause]'); n = S('game.steps.length')
-        pg.wait_for_timeout(1000); ok('逐步走、可暫停', 1 < n < 10 and S('game.steps.length') == n, n)
+        ok('等你選方向時不顯示進行中', pg.locator('#live').is_hidden())
+        pg.click('[data-dir=N]'); pg.wait_for_timeout(1300); ok('走路時顯示即時狀態', pg.locator('#live').is_visible() and '進行中' in T('#liveText') and '已 1 秒' in T('#liveSec') and pg.locator('#river .next').count() == 1, T('#live')); pg.screenshot(path=os.path.join(SHOTS, 'live.png'))
+        ok('即時狀態不蓋到按鈕', pg.evaluate("(()=>{const a=document.querySelector('#live').getBoundingClientRect();return [...document.querySelectorAll('.bar .ibtn,.tabs button')].every(b=>{const r=b.getBoundingClientRect();return r.right<=a.left||r.left>=a.right||r.bottom<=a.top||r.top>=a.bottom})})()"))
+        pg.set_viewport_size({'width': 390, 'height': 800}); pg.wait_for_timeout(900); pg.evaluate('scrollTo(0,0)'); pg.screenshot(path=os.path.join(SHOTS, 'mlive.png')); ok('手機操作列按鈕沒被回饋按鈕擋住', pg.evaluate("[...document.querySelectorAll('#dock .btn')].every(b=>{const r=b.getBoundingClientRect();return [r.left+10,(r.left+r.right)/2,r.right-10].every(x=>b.contains(document.elementFromPoint(x,r.top+r.height/2)))})")); pg.evaluate('scrollTo(0,500)'); ok('手機往下捲仍看得到即時狀態', pg.evaluate("(()=>{const r=document.querySelector('#live').getBoundingClientRect();return r.top>=30&&r.bottom<120})()")); pg.set_viewport_size({'width': 1280, 'height': 900})
+        pg.click('[data-act=pause]'); n = S('game.steps.length')
+        pg.wait_for_timeout(1000); ok('暫停後收起即時狀態', pg.locator('#live').is_hidden() and pg.locator('#river .next').count() == 0); ok('逐步走、可暫停', 1 < n < 10 and S('game.steps.length') == n, n)
         pg.reload(); pg.wait_for_timeout(400); ok('重新整理後接得上', S('game.steps.length') == n)
         pg.click('[data-act=skip]'); ok('走到路口', S('game.steps.length') == 10 and pg.locator('[data-dir]').count() == 8)
         pg.screenshot(path=os.path.join(SHOTS, 'walk.png'))
@@ -87,6 +95,20 @@ try:
         ok('鍵盤替換同段關鍵字', S('game.keys')[1] == j and S('game.steps[%d].w' % j) in T('.idea >> nth=0'))
         pg.click('[data-act=share]'); pg.wait_for_timeout(200); url = clip(); ok('分享連結', '#s=' in url)
         pg.click('[data-act=copyMd]'); pg.wait_for_timeout(200); ok('複製結果', clip().count('**方向：') == 5)
+        import fitz
+        def pdf(name):
+            t0 = time.time(); pg.evaluate("()=>{if(!window._mk){window._mk=SSA_PDF.make;SSA_PDF.make=async o=>{const t=performance.now();const b=await _mk(o);window._ms=performance.now()-t;return b}}}")
+            try:
+                with pg.expect_download(timeout=20000) as dl: pg.click('.bar [data-act=pdf]')
+            except Exception:
+                print('PDF 沒下載：', pg.locator('.toast').all_inner_texts(), S('game.steps.length'), pg.locator('#modal.show').count(), errs); raise
+            print('  %s 產生 %.1f 秒（含測試等待 %.1f 秒）各階段毫秒 %s' % (name, pg.evaluate('_ms') / 1000, time.time() - t0, pg.evaluate('_mk.log')))
+            ok('輸出完即時狀態收起', pg.locator('#live').is_hidden())
+            f = os.path.join(SHOTS, name + '.pdf'); dl.value.save_as(f); d = fitz.open(f)
+            for i, q in enumerate(d): q.get_pixmap(dpi=70).save(os.path.join(SHOTS, '%s-%d.png' % (name, i + 1)))
+            ok('PDF %s 是 A4、檔名正確' % name, len(d) >= 1 and abs(d[0].rect.width - 595) < 1 and abs(d[0].rect.height - 842) < 1 and dl.value.suggested_filename.startswith('踏石聯想-') and '踏石聯想' in (d.metadata.get('title') or ''), d.metadata)
+            return len(d)
+        n50 = pdf('pdf50'); ok('50 輪 PDF 有多頁', n50 >= 2, n50)
         with pg.expect_download() as dl: pg.click('[data-act=md]')
         ok('下載 Markdown', dl.value.suggested_filename.endswith('.md'))
         pg.evaluate('scrollTo(0,0)'); pg.screenshot(path=os.path.join(SHOTS, 'done.png'), full_page=True)
@@ -122,6 +144,7 @@ try:
         mode = {'m': 'ok', 'n': 0}
         def fake(route):
             mode['n'] += 1; import re as _re
+            if mode['m'] == 'ok' and mode['n'] == 1: time.sleep(1.5)
             pr = json.loads(route.request.post_data)['contents'][0]['parts'][0]['text']
             if mode['m'] == 'http': return route.fulfill(status=400, content_type='application/json', body='{"error":{"message":"bad key"}}')
             if mode['m'] == 'bad': t = '我不確定'
@@ -131,16 +154,28 @@ try:
                 t = json.dumps({'chain': [{'w': '詞%d之%d' % (mode['n'], i), 'why': '理由'} for i in range(k)]})
             route.fulfill(status=200, content_type='application/json', body=json.dumps({'candidates': [{'content': {'parts': [{'text': t}]}}]}))
         ctx.route('https://generativelanguage.googleapis.com/**', fake)
-        pg.click('[data-set=rounds][data-v="20"]'); pg.click('[data-act=go]'); pg.wait_for_selector('[data-dir]')
+        pg.click('[data-set=rounds][data-v="20"]'); pg.evaluate("()=>{window._lv=[];new MutationObserver(()=>_lv.push(document.querySelector('#live').innerText)).observe(document.querySelector('#live'),{childList:true,subtree:true,characterData:true})}")
+        pg.click('[data-act=go]'); pg.wait_for_selector('[data-dir]')
+        lv = ' '.join(pg.evaluate('_lv')); ok('AI 思考時顯示第幾輪與秒數', 'AI 正在想第 1 輪' in lv and '已 1 秒' in lv, lv)
         ok('AI 第 1 輪', S('game.steps[0].src') == 'ai')
-        mode['m'] = 'http'; pg.click('[data-dir=O]'); pg.wait_for_selector('.err'); ok('AI 錯誤有說明', 'bad key' in T('.err') and S('game.steps.length') == 1)
+        mode['m'] = 'http'; pg.click('[data-dir=O]'); pg.wait_for_selector('.err'); ok('AI 錯誤時收起即時狀態', pg.locator('#live').is_hidden()); ok('AI 錯誤有說明', 'bad key' in T('.err') and S('game.steps.length') == 1)
         mode['m'] = 'bad'; pg.click('[data-act=walk]'); pg.wait_for_timeout(400); ok('AI 格式錯', '看不出' in T('.err'))
         mode['m'] = 'few'; pg.click('[data-act=walk]'); pg.wait_for_timeout(400); pg.click('[data-act=skip]'); pg.wait_for_function('_tool.S.game.steps.length>=11')
         ok('AI 數量不夠由詞庫補', S("game.steps.slice(1,11).filter(s=>s.src==='lex').length") == 4 and '詞庫補' in T('#trail'))
         mode['m'] = 'ok'; pg.wait_for_function('_tool.S.game.steps.length>=12'); pg.click('[data-act=skip]'); pg.wait_for_selector('.keys'); ok('AI 走完 20 輪', S('game.steps.length') == 20)
         pg.click('[data-act=aiIdea]'); pg.wait_for_function("document.querySelector('#end').innerText.includes('甲案')"); ok('AI 點子', '由 AI 撰寫' in T('#end'))
         pg.click('.tabs [data-tab=log]'); c = pg.locator('.logi').count(); pg.click('[data-del="0"]'); ok('刪除紀錄', pg.locator('.logi').count() == c - 1)
-        pg.click('.logi:last-of-type [data-log]'); ok('打開紀錄', S('game.start') == '咖啡' and pg.locator('.keys').count() == 1)
+        pg.locator('[data-log]').last.click(); ok('打開紀錄', S('game.start') == '咖啡' and pg.locator('.keys').count() == 1)
+        # 清除與長路線 PDF
+        L = S('log.length'); pg.click('.bar [data-act=clear]'); pg.click('#modalBox [data-act=close]'); ok('取消清除不動內容', S('game.start') == '咖啡')
+        pg.click('.bar [data-act=clear]'); pg.click('[data-act=clearYes]')
+        ok('清除後回到出發畫面、設定與紀錄還在', S('game') is None and pg.input_value('#start') == '' and S('log.length') == L and S('form.rounds') == 20)
+        pg.click('[data-set=src][data-v=lex]'); pg.click('[data-v=multi]'); pg.click('[data-set=every][data-v="5"]'); pg.click('[data-set=rounds][data-v="100"]'); pg.fill('#start', '茶'); pg.click('[data-act=go]'); pg.wait_for_timeout(200)
+        for i in range(3): pg.click('[data-dir]:nth-child(%d)' % (i + 1)); pg.click('[data-act=skip]')
+        pdf('pdfpart')
+        for i in range(17): pg.click('[data-dir]:nth-child(%d)' % (i % 8 + 1)); pg.click('[data-act=skip]')
+        ok('100 輪走完', S('game.steps.length') == 100); pdf('pdf100')
+        pg.click('.tabs [data-tab=log]'); pg.click('[data-act=clearLog]'); pg.click('[data-act=clearLogYes]'); ok('清除全部紀錄', S('log.length') == 0 and S('game') is not None); pg.click('.tabs [data-tab=main]')
         # 備份還原
         def data_sec():
             pg.click('.bar [data-act=settings]')
