@@ -4,7 +4,7 @@
 
 - 純靜態：`index.html`（CSS）＋`words.js`（內建詞庫）＋`data.js`（聯想引擎 `window.SSA`，node 可 require）＋`app.js`（畫面）＋`watermark.js`（`TOOL_WATERMARK` 馬克老師浮水印，列印用）＋`manual.html`＋PWA。
 - 本機預覽 port **8945**（`.claude/launch.json` 的 `stepping-stone-association`）。visitor-badge `m255525.steppingstoneassociation`（手冊 `.manual`）。
-- 尚未上線。上線後在這裡記網址與日期；改版要升 `service-worker.js` 的 `CACHE_NAME` 再 push。
+- **2026-12-30 已上線** <https://m255525.github.io/stepping-stone-association/>（`publish.mjs`：建 repo＋push → 開 Pages → 補 master 部署規則 → workflow_dispatch）。程式牆 `REPO_META`、github-dashboard、AI 工具導航已登記。改版後升 `service-worker.js` 的 `CACHE_NAME` 再 push。
 
 ## 規則
 - 輪數 10～100（預設 50）。`every`＝每 5／10／20 輪選一次方向，`0`＝一次定到底（使用者要求可選一次性或多次性）。第 1 輪不看方向。
